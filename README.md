@@ -32,6 +32,11 @@ given back* to the caregiver (minutes saved minus minutes spent reviewing).
 | [Insights agent](src/exhale/agents/insights.py) | Research agent | A week of check-ins becomes themes with counts and verbatim, verifiable citations, then stops for an editor |
 | [Support triage](src/exhale/workflows/support_triage.py) | Company workflow | Agents handle routine tickets; a named person owns every exception |
 
+**Audit log viewer: [mischegoss.github.io/exhale-agents](https://mischegoss.github.io/exhale-agents/)**.
+Every push to main runs a simulated day of every agent and publishes the resulting audit log as a
+page. Your browser re-computes each SHA-256 in the chain, and a "Try tampering" button edits one
+record to show the chain break.
+
 Around all of them: [policies as code](policies/), an [append-only, hash-chained audit log](src/exhale/audit.py)
 that refuses raw PII, a [human approval queue](src/exhale/gates.py), and [CI evals](evals/).
 
@@ -59,6 +64,7 @@ python -m exhale admin       # visit prep + an insurance appeal that can't leave
 python -m exhale triage      # ten support tickets through the workflow
 python -m exhale insights    # a week of check-ins -> verified themes -> editor gate
 python -m exhale audit       # print the audit log and verify its hash chain
+python scripts/build_audit_viewer.py   # build the audit log viewer page into site/index.html
 ```
 
 What `python -m exhale offload` prints, abridged:
@@ -133,6 +139,10 @@ and is enforced in [`src/exhale/policy.py`](src/exhale/policy.py).
   versions, tools called, safety flags, gate, decision, approver, minutes saved. Records are
   hash-chained, so an edit or deletion is detected, and the writer **rejects any record that
   contains raw PII**.
+- **Audit log viewer.** [`build_audit_viewer.py`](scripts/build_audit_viewer.py) turns a log into one
+  self-contained page (no external scripts): filter by agent, decision or gate, expand any record
+  for its tools, versions, prompt hash and hashes, and re-verify the chain in the browser. The
+  build fails if the chain is broken or any raw PII is found, so a bad log can't be published.
 - **Kill switch.** `enabled: false` in an agent's policy routes all its work to people.
 - **Change control.** [`CODEOWNERS`](.github/CODEOWNERS) requires review for policies, prompts,
   guard skills and evals, and CI must pass before merge.
@@ -218,6 +228,7 @@ data/synthetic/      The fictional family, tickets, check-ins, demo voice note
 evals/               Eval suite and datasets
 tests/               Unit, policy and agent tests
 scripts/pii_scan.py  CI guard against real-looking PII
+scripts/build_audit_viewer.py   Audit log viewer (template in site_src/), published to GitHub Pages
 ```
 
 ## Honest limits

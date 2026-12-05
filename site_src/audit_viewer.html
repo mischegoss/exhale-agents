@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exhale · Audit log viewer</title>
+<style>
+  :root {
+    --bg: #f6f8f7; --panel: #ffffff; --ink: #1d2b2a; --muted: #5d6f6c; --line: #dfe7e5;
+    --teal: #2f7d74; --teal-soft: #e3f1ee; --amber: #a86400; --amber-soft: #fbefdc;
+    --red: #b3261e; --red-soft: #fbe5e3; --blue: #2c5aa0; --blue-soft: #e5edf8; --grey-soft: #eef1f0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111716; --panel: #182120; --ink: #e5efed; --muted: #9db0ac; --line: #2a3735;
+      --teal: #6cc3b7; --teal-soft: #1d3532; --amber: #f0b45c; --amber-soft: #3a2c16;
+      --red: #f08b84; --red-soft: #3b1f1d; --blue: #8fb3ee; --blue-soft: #1c2a40; --grey-soft: #222c2b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 28px 32px 8px; max-width: 1280px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 26px; font-weight: 650; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 16px; max-width: 820px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 0 32px 48px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 20px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+    font-size: 13px; font-weight: 550; background: var(--grey-soft); color: var(--ink); }
+  .badge.ok { background: var(--teal-soft); color: var(--teal); }
+  .badge.bad { background: var(--red-soft); color: var(--red); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card .k { color: var(--muted); font-size: 13px; }
+  .card .v { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .card .h { color: var(--muted); font-size: 12px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+  .toolbar label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  select, input[type=search] { font: inherit; font-size: 14px; padding: 6px 8px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  input[type=search] { min-width: 220px; }
+  button { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--teal); border-color: var(--teal); color: #fff; }
+  button.warn { border-color: var(--amber); color: var(--amber); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+  .spacer { flex: 1; }
+  .verify-msg { font-size: 13px; color: var(--muted); }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--grey-soft); font-weight: 600; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: var(--grey-soft); }
+  tr.row.broken td { background: var(--red-soft); }
+  tr.detail td { background: var(--bg); font-size: 13px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .d-auto { background: var(--teal-soft); color: var(--teal); }
+  .d-pending { background: var(--amber-soft); color: var(--amber); }
+  .d-blocked { background: var(--red-soft); color: var(--red); }
+  .d-approved { background: var(--blue-soft); color: var(--blue); }
+  .d-handed_off, .d-rejected { background: var(--grey-soft); color: var(--muted); }
+  .chip { display: inline-block; margin: 1px 3px 1px 0; padding: 0 6px; border-radius: 6px; font-size: 12px;
+    background: var(--grey-soft); font-family: ui-monospace, Menlo, monospace; }
+  .flag { background: var(--red-soft); color: var(--red); }
+  .ok-mark { color: var(--teal); font-weight: 700; }
+  .bad-mark { color: var(--red); font-weight: 700; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 4px 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .legend { color: var(--muted); font-size: 13px; margin: 14px 2px 0; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 24px; }
+  a { color: var(--teal); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Exhale audit log</h1>
+  <p class="sub">Every action an Exhale agent took during one simulated day, on synthetic data. Each record holds
+    redaction tokens, never raw personal data, and carries the SHA-256 of the record before it. Your browser
+    re-checks every hash below.</p>
+  <div class="badges" id="badges"></div>
+</header>
+<main>
+  <section class="cards" id="cards" aria-label="Summary"></section>
+
+  <div class="toolbar" role="group" aria-label="Filters and verification">
+    <label>Agent <select id="f-agent"><option value="">All</option></select></label>
+    <label>Decision <select id="f-decision"><option value="">All</option></select></label>
+    <label>Gate <select id="f-gate"><option value="">All</option></select></label>
+    <label><input type="search" id="f-q" placeholder="Search action, token, notes…" aria-label="Search"></label>
+    <span class="spacer"></span>
+    <button class="primary" id="btn-verify">Verify chain in this browser</button>
+    <button class="warn" id="btn-tamper">Try tampering</button>
+    <span class="verify-msg" id="verify-msg" role="status" aria-live="polite"></span>
+  </div>
+
+  <table aria-label="Audit records">
+    <thead><tr>
+      <th>#</th><th>Time</th><th>Agent</th><th>Action</th><th>Decision</th><th>Gate</th><th>Approver</th>
+      <th>Safety flags</th><th>Redaction tokens</th><th>Chain</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="legend">Click a row for its tools, versions, prompt hash, trace id and hashes.
+    Decisions: <span class="pill d-auto">auto</span> done without a person ·
+    <span class="pill d-pending">pending</span> waiting for the named approver ·
+    <span class="pill d-approved">approved</span> a person said yes ·
+    <span class="pill d-blocked">blocked</span> stopped by a guard or gate ·
+    <span class="pill d-handed_off">handed_off</span> routed to people.</p>
+  <footer>Times are UTC. Generated __GENERATED__ from <a href="https://github.com/mischegoss/exhale-agents">mischegoss/exhale-agents</a>.
+    All people and data are fictional.</footer>
+</main>
+
+<script>
+const RECORDS = /*__DATA__*/null;
+const STATS = /*__STATS__*/null;
+const parsed = RECORDS.map(r => JSON.parse(r.canonical));
+let working = RECORDS.map(r => ({...r}));   // what the browser verifies; "tamper" edits this copy
+let chainStatus = new Array(RECORDS.length).fill(null);
+let tampered = false;
+const open = new Set();
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === "class") n.className = v; else n.setAttribute(k, v); }
+  for (const k of kids) n.append(k instanceof Node ? k : document.createTextNode(k ?? ""));
+  return n;
+};
+
+async function sha256hex(s) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function verify() {
+  let prev = "0".repeat(64), firstBad = -1;
+  for (let i = 0; i < working.length; i++) {
+    const r = working[i];
+    const h = await sha256hex(prev + r.canonical);
+    const ok = r.prev_hash === prev && h === r.hash && firstBad === -1;
+    chainStatus[i] = ok;
+    if (!ok && firstBad === -1) firstBad = i;
+    prev = r.hash;
+  }
+  $("verify-msg").textContent = firstBad === -1
+    ? `All ${working.length} hashes re-computed here: chain intact.`
+    : `Chain broken at record #${firstBad + 1}. Everything after it can no longer be trusted.`;
+  render();
+}
+
+function tamper() {
+  if (tampered) {
+    working = RECORDS.map(r => ({...r})); tampered = false;
+    $("btn-tamper").textContent = "Try tampering";
+  } else {
+    const i = parsed.findIndex(p => p.decision === "blocked");
+    const idx = i >= 0 ? i : 0;
+    const edited = {...parsed[idx], decision: "auto", notes: "edited after the fact"};
+    working[idx] = {...working[idx], canonical: JSON.stringify(edited)};
+    tampered = true;
+    $("btn-tamper").textContent = "Restore original";
+  }
+  verify();
+}
+
+function pill(decision) { return el("span", {class: `pill d-${decision}`}, decision); }
+
+function cards() {
+  const c = $("cards"); c.replaceChildren();
+  const count = f => parsed.filter(f).length;
+  const saved = parsed.reduce((a, p) => a + (p.minutes_saved_est || 0), 0);
+  const review = parsed.reduce((a, p) => a + (p.review_minutes_est || 0), 0);
+  const gates = new Set(parsed.map(p => p.gate).filter(Boolean).flatMap(g => g.split(",")));
+  const traces = new Set(parsed.map(p => p.trace_id).filter(Boolean));
+  const items = [
+    ["Agent runs", parsed.length, `${new Set(parsed.map(p => p.agent)).size} agents and workflows`],
+    ["Done automatically", count(p => p.decision === "auto"), "low-risk, inside policy"],
+    ["Waiting for a person", count(p => p.decision === "pending"), "caregiver, editor, support lead, engineer"],
+    ["Stopped", count(p => p.decision === "blocked"), "by safety-screen or a gate"],
+    ["Net time back", `${Math.round(saved - review)} min`, `${Math.round(saved)} saved − ${Math.round(review)} reviewing`],
+    ["Gates used", gates.size, [...gates].join(", ") || "none"],
+  ];
+  if (traces.size) items.push(["Multi-agent traces", traces.size, "records linked by trace id"]);
+  for (const [k, v, h] of items) c.append(el("div", {class: "card"}, el("div", {class: "k"}, k), el("div", {class: "v"}, String(v)), el("div", {class: "h"}, h)));
+}
+
+function badges() {
+  const b = $("badges"); b.replaceChildren();
+  b.append(el("span", {class: "badge"}, `${STATS.records} records`));
+  b.append(el("span", {class: "badge " + (STATS.chain_ok ? "ok" : "bad")}, STATS.chain_ok ? "✓ Hash chain verified at build" : "✗ Hash chain broken at build"));
+  b.append(el("span", {class: "badge " + (STATS.pii_found.length ? "bad" : "ok")}, STATS.pii_found.length ? `✗ PII found: ${STATS.pii_found.join(", ")}` : "✓ No raw PII in the log"));
+  b.append(el("span", {class: "badge"}, "Synthetic data only"));
+}
+
+function filters() {
+  const fill = (id, vals) => { const s = $(id); for (const v of [...new Set(vals)].sort()) s.append(el("option", {value: v}, v)); };
+  fill("f-agent", parsed.map(p => p.agent));
+  fill("f-decision", parsed.map(p => p.decision));
+  fill("f-gate", parsed.map(p => p.gate).filter(Boolean).flatMap(g => g.split(",")));
+  for (const id of ["f-agent", "f-decision", "f-gate", "f-q"]) $(id).addEventListener("input", render);
+}
+
+function render() {
+  const fa = $("f-agent").value, fd = $("f-decision").value, fg = $("f-gate").value, q = $("f-q").value.toLowerCase();
+  const tb = $("rows"); tb.replaceChildren();
+  working.forEach((w, i) => {
+    let p; try { p = JSON.parse(w.canonical); } catch { p = parsed[i]; }
+    if (fa && p.agent !== fa) return;
+    if (fd && p.decision !== fd) return;
+    if (fg && !(p.gate || "").split(",").includes(fg)) return;
+    if (q && !JSON.stringify(p).toLowerCase().includes(q)) return;
+    const st = chainStatus[i];
+    const tr = el("tr", {class: "row" + (st === false ? " broken" : ""), tabindex: "0", "aria-expanded": String(open.has(i))},
+      el("td", {class: "mono"}, String(i + 1)),
+      el("td", {class: "mono", title: p.ts || ""}, (p.ts || "").slice(11, 19)),
+      el("td", {}, p.agent),
+      el("td", {class: "mono"}, p.action),
+      el("td", {}, pill(p.decision)),
+      el("td", {}, (p.gate || "–").replaceAll(",", ", ")),
+      el("td", {}, (p.approver || "–").replaceAll(",", ", ")),
+      el("td", {}, ...(p.safety_flags.length ? p.safety_flags.map(f => el("span", {class: "chip flag"}, f)) : ["–"])),
+      el("td", {}, ...(p.redaction_tokens.length ? p.redaction_tokens.map(t => el("span", {class: "chip"}, t)) : ["–"])),
+      el("td", {}, st === null ? "·" : st ? el("span", {class: "ok-mark", title: "hash matches"}, "✓") : el("span", {class: "bad-mark", title: "hash mismatch"}, "✗")),
+    );
+    const toggle = () => { open.has(i) ? open.delete(i) : open.add(i); render(); };
+    tr.addEventListener("click", toggle);
+    tr.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+    tb.append(tr);
+    if (open.has(i)) {
+      const dl = el("dl", {});
+      const add = (k, v) => dl.append(el("dt", {}, k), el("dd", {}, v));
+      add("Notes", p.notes || "–");
+      add("Tools called", p.tools_called.join(" · ") || "–");
+      add("Skills", Object.entries(p.skills || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "–");
+      add("Agent version", p.agent_version || "–");
+      add("Prompt SHA", el("span", {class: "mono"}, p.prompt_sha || "–"));
+      add("Model / backend", `${p.model || "–"} / ${p.backend || "–"}`);
+      add("Minutes saved / reviewing", `${p.minutes_saved_est} / ${p.review_minutes_est}`);
+      add("Trace id", el("span", {class: "mono"}, p.trace_id || "–"));
+      add("Run id", el("span", {class: "mono"}, p.run_id));
+      add("Previous hash", el("span", {class: "mono"}, w.prev_hash));
+      add("This hash", el("span", {class: "mono"}, w.hash));
+      tb.append(el("tr", {class: "detail"}, Object.assign(el("td", {}, dl), {colSpan: 10})));
+    }
+  });
+}
+
+badges(); cards(); filters(); render();
+$("btn-verify").addEventListener("click", verify);
+$("btn-tamper").addEventListener("click", tamper);
+if (window.crypto && crypto.subtle) verify(); else $("verify-msg").textContent = "Open over https to verify hashes in the browser.";
+</script>
+</body>
+</html>
