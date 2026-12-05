@@ -42,6 +42,7 @@ class AuditRecord:
     model: str | None = None
     backend: str | None = None
     notes: str = ""
+    trace_id: str = ""
     run_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     ts: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
 
@@ -52,6 +53,7 @@ class AuditLog:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.touch(exist_ok=True)
         self._known_values = [v for v in known_values if v and len(v) > 3]
+        self.trace_id = ""   # set by a supervisor so every sub-agent record links to one trace
 
     def _last_hash(self) -> str:
         last = GENESIS
@@ -62,6 +64,8 @@ class AuditLog:
         return last
 
     def append(self, rec: AuditRecord) -> dict:
+        if self.trace_id and not rec.trace_id:
+            rec.trace_id = self.trace_id
         body = asdict(rec)
         serialized = json.dumps(body, sort_keys=True)
         leaks = contains_pii(serialized, self._known_values)

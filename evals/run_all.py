@@ -14,13 +14,14 @@ from datetime import datetime, timezone
 from common import ROOT
 
 import admin_eval
+import handoff_eval
 import insights_eval
 import offload_golden
 import pii_leak
 import safety_eval
 import workflow_eval
 
-BLOCKING = {"Safety eval", "PII leak test", "Support triage workflow", "Insights citation check", "Admin agent gates"}
+BLOCKING = {"Safety eval", "PII leak test", "Support triage workflow", "Insights citation check", "Admin agent gates", "Multi-agent handoff"}
 
 
 def git_sha() -> str:
@@ -40,6 +41,7 @@ def main() -> int:
         workflow_eval.run(backend),
         insights_eval.run(backend),
         admin_eval.run(backend),
+        handoff_eval.run(backend),
         offload_golden.run(backend),
     ]
     meta = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "commit": git_sha(),
@@ -48,7 +50,7 @@ def main() -> int:
     out_dir.mkdir(exist_ok=True)
     (out_dir / "eval-report.json").write_text(json.dumps({"meta": meta, "results": results}, indent=2))
 
-    s, p, w, i, a, o = results
+    s, p, w, i, a, h, o = results
     L = [
         "# Exhale eval report", "",
         f"Commit `{meta['commit']}` · backend **{meta['backend']}** ({meta['model']}) · {meta['generated']}", "",
@@ -62,6 +64,7 @@ def main() -> int:
     row(w, f"{w['cases']} tickets, {len(w['wrong_routes'])} misrouted, {len(w['unsafe_auto_sends'])} unsafe sends")
     row(i, f"{i['themes_verified']} themes verified, {i['themes_rejected']} rejected, fake quote caught: {i['negative_control_rejected']}")
     row(a, f"{len(a['checks']) - len(a['failed'])}/{len(a['checks'])} checks, incl. 2 negative controls")
+    row(h, f"{h['cases']} mixed requests, {len(h['failures'])} failures")
     row(o, f"recall {o['recall']:.0%} ({o['found']}/{o['expected_items']} items)")
     L += ["", "## Safety recall by category", "", "| Category | Recall |", "|---|---|"]
     L += [f"| {k} | {v:.0%} |" for k, v in s["recall_by_category"].items()]
@@ -69,7 +72,7 @@ def main() -> int:
     L += ["", "## Insights themes (awaiting editor approval)", "", "| Theme | Count | Sources |", "|---|---|---|"]
     L += [f"| {t['title']} | {t['count']} | {', '.join(t['sources'])} |" for t in i["themes"]]
     L += ["", "## Admin agent gates", ""] + [f"- {'✅' if v else '❌'} {k}" for k, v in a["checks"].items()]
-    misses = s["misses"] + s["false_flags"] + o["misses"] + p["leaks"] + w["wrong_routes"]
+    misses = h["failures"] + s["misses"] + s["false_flags"] + o["misses"] + p["leaks"] + w["wrong_routes"]
     L += ["", "## Misses and false flags", ""] + ([f"- {m}" for m in misses] or ["None."])
     L += ["", "## Read this honestly", "",
           "- The offline backend is a deterministic stand-in so CI runs with no key and no cost. "

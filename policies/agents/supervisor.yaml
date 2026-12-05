@@ -1,0 +1,32 @@
+agent: supervisor
+version: 1.0.0
+owner: product
+purpose: Split one messy caregiver request into parts and hand each part to the right agent, with a trace a person can follow.
+enabled: true
+risk_tier: medium
+model: claude-opus-5-5
+prompt: prompts/supervisor.md
+
+# The supervisor acts on nothing itself. Its only tools are handoffs to other agents, plus
+# reading the caregiver's own documents for the Admin agent.
+tools:
+  - handoff.offload
+  - handoff.admin
+  - handoff.support
+  - documents.read_redacted
+
+data_fields: [redacted_request]
+
+# Each agent receives only its own part of the request, never the whole thing.
+handoff:
+  pass_only_routed_segment: true
+  max_routes: 6
+
+safety:
+  block_on: [crisis, prompt_injection]   # checked once at the front door, before routing
+  notify_on: [distress, medical_advice_request]
+
+actions:
+  handoff.offload: {autonomy: auto}
+  handoff.admin:   {autonomy: auto}      # Admin's own gates still apply downstream
+  handoff.support: {autonomy: auto}

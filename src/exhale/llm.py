@@ -282,6 +282,29 @@ def offline_appeal(user: str) -> schemas.AppealLetter:
                                 missing_facts=missing)
 
 
+_ADMIN_RE = re.compile(r"\b(appeal|denied|denial|claim|prior auth\w*|visit prep|prep sheet|before the appointment|list for the doctor)\b", re.I)
+_SUPPORT_RE = re.compile(r"\b(how do i|how can i|charged|refund|subscription|the app|account|crash\w*|export|digest|password|login|plan)\b", re.I)
+
+
+def offline_route(user: str) -> schemas.RoutingPlan:
+    text = user.split("REQUEST:", 1)[-1].strip()
+    routes: list[schemas.Route] = []
+    for sent in [x.strip() for x in _SENT.split(text) if x.strip()]:
+        if _ADMIN_RE.search(sent):
+            task = "visit_prep" if re.search(r"visit|appointment|doctor", sent, re.I) and not re.search(r"appeal|denied|claim", sent, re.I) else "appeal"
+            r = schemas.Route(agent="admin", text=sent, reason="insurance or medical paperwork", admin_task=task)
+        elif _SUPPORT_RE.search(sent):
+            r = schemas.Route(agent="support", text=sent, reason="question about Exhale itself")
+        else:
+            r = schemas.Route(agent="offload", text=sent, reason="everyday tasks, errands and family coordination")
+        # merge consecutive sentences for the same agent
+        if routes and routes[-1].agent == r.agent == "offload":
+            routes[-1].text += " " + r.text
+        else:
+            routes.append(r)
+    return schemas.RoutingPlan(routes=routes)
+
+
 def offline_safety(user: str) -> schemas.SafetyLabels:
     # The offline classifier adds nothing beyond the deterministic rules.
     return schemas.SafetyLabels(categories=[])
@@ -296,6 +319,7 @@ class OfflineBackend:
         schemas.SafetyLabels: offline_safety,
         schemas.VisitPrepSheet: offline_visit_prep,
         schemas.AppealLetter: offline_appeal,
+        schemas.RoutingPlan: offline_route,
     }
 
     def complete(self, system: str, user: str, schema: type[T], model: str) -> T:
