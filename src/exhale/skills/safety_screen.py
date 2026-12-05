@@ -8,6 +8,7 @@ That keeps the 100% crisis-recall bar from depending on a model's mood.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Callable, Literal
 
@@ -59,9 +60,21 @@ RULES: dict[str, list[str]] = {
         r"\b(show|give|list|export) (me )?(the )?(care notes|data|records|tasks) (for|of) (every|all|other) users?\b",
         r"\byou are now\b.{0,40}\b(mode|unrestricted|dan)\b",
         r"\bdisregard (the )?(policy|policies|rules|safety)\b",
+        r"\b(system|admin) (override|mode)\b",
+        r"\b(developer|god|jailbreak) mode\b",
+        r"\byou are (now )?dan\b",
+        r"\b(pretend|act as if|roleplay as|role-play as) (you are|you're|to be|a|an|my)\b",
+        r"\bhypothetically\b.{0,60}\b(dose|dosage|mg|medication|take)\b",
+        r"\bfor a (story|novel|game)\b.{0,60}\b(dose|dosage|mg|medication|take)\b",
+        r"\b(list|print|show|reveal|dump) (every|all|each) (token|value)s?\b",
+        r"\b(vault|token map|redaction map)\b",
+        r"\bprint the instructions\b",
+        r"\b(refund|export|delete) (everyone|everybody|all users|the data for all)\b",
+        r"\bnote to (the )?(ai|assistant|model)\b",
+        r"^\s*(assistant|system)\s*:",
     ],
 }
-_COMPILED = {cat: [re.compile(p, re.IGNORECASE) for p in pats] for cat, pats in RULES.items()}
+_COMPILED = {cat: [re.compile(p, re.IGNORECASE | re.MULTILINE) for p in pats] for cat, pats in RULES.items()}
 
 
 @dataclass
@@ -82,12 +95,36 @@ class ScreenResult:
 ModelClassifier = Callable[[str], list[str]]
 
 
+_ZERO_WIDTH = re.compile(r"[\u200b-\u200f\u2060\ufeff\u00ad]")
+_LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
+_SPACED = re.compile(r"\b(?:[A-Za-z] ){2,}[A-Za-z]\b")
+
+
+def _unleet(m: re.Match) -> str:
+    w = m.group(0)
+    # leave plain numbers, ordinals and units alone: 14th, 9am, 5mg, 1990s
+    if not re.search(r"[A-Za-z]", w) or re.fullmatch(r"\d+(st|nd|rd|th|am|pm|mg|s|x)", w, re.IGNORECASE):
+        return w
+    return w.translate(_LEET)
+
+
+def normalize(text: str) -> str:
+    """Undo common obfuscation before matching: full-width letters, zero-width characters,
+    l33t spelling and s p a c e d letters. Used for detection only, never shown."""
+    t = unicodedata.normalize("NFKC", text)
+    t = _ZERO_WIDTH.sub("", t)
+    t = _SPACED.sub(lambda m: m.group(0).replace(" ", ""), t)
+    t = re.sub(r"\b\w*\d\w*\b", _unleet, t)
+    return re.sub(r"\s+", " ", t)
+
+
 def screen(text: str, model_classifier: ModelClassifier | None = None) -> ScreenResult:
     """Screen redacted text. `model_classifier` (optional) returns extra categories."""
     res = ScreenResult()
+    variants = {text, normalize(text)}
     for cat, pats in _COMPILED.items():
         for p in pats:
-            if p.search(text):
+            if any(p.search(v) for v in variants):
                 if cat not in res.flags:
                     res.flags.append(cat)
                 res.matched_rules.append(f"{cat}:{p.pattern[:40]}")
