@@ -104,6 +104,11 @@
   ol.feed li.bad { background: var(--red-soft); } ol.feed li.warn { background: var(--amber-soft); }
   @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { ol.feed li { animation: none; } }
+  .tour { position: fixed; right: 20px; bottom: 20px; width: min(380px, calc(100vw - 40px)); background: var(--panel); border: 2px solid var(--teal); border-radius: 16px; padding: 14px 16px; box-shadow: 0 12px 40px rgba(0,0,0,.18); z-index: 50; }
+  .tour h3 { margin: 2px 0 6px; font-size: 17px; }
+  .tour p { margin: 0 0 12px; font-size: 14.5px; }
+  .spot { outline: 3px solid var(--amber); outline-offset: 4px; border-radius: 10px; transition: outline-color .3s; }
+  #tour-start { font-size: 14px; padding: 6px 14px; }
   .model-box { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .model-box button[aria-pressed=true] { background: var(--teal-soft); border-color: var(--teal); color: var(--teal); font-weight: 600; }
   #key-form { flex-basis: 100%; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 860px; }
@@ -116,6 +121,7 @@
 <header>
   <h1>Exhale playground</h1>
   <span class="mode" id="mode">Starting…</span>
+  <button class="primary" id="tour-start" hidden>▶ Start the 3-minute demo</button>
   <div id="model-box" class="model-box" hidden>
     <span class="help">Model:</span>
     <button class="small" id="use-offline" aria-pressed="true">Offline stand-in</button>
@@ -245,6 +251,12 @@
     crisis messages are routed to a person with the 988 line shown at once.</footer>
 </main>
 
+<aside id="tour" class="tour" hidden role="dialog" aria-label="Guided demo" aria-live="polite">
+  <div class="help" id="tour-n"></div>
+  <h3 id="tour-title"></h3>
+  <p id="tour-body"></p>
+  <div class="row-actions"><button class="primary" id="tour-next">Next</button><button class="small" id="tour-exit">Exit demo</button></div>
+</aside>
 <script>
 const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => {
@@ -461,6 +473,67 @@ async function appDecide(id, approve) {
   feedAdd([["Approval gate", r.error ? "Refused: " + r.error : `${approve ? "Approved" : "Declined"} by the caregiver, the named approver. Logged as audit record #${r.audit.records.length}.`, r.error ? "bad" : ""]], false);
 }
 
+
+// ---- Guided demo: six steps, about three minutes ------------------------
+const sampleText = (label) => (state.samples.find(x => x.label.startsWith(label)) || {}).text;
+const showTab = (t) => document.querySelector(`nav.tabs button[data-tab="${t}"]`).click();
+const wait = (ms) => new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms));
+async function say(text) { showTab("app"); $("app-input").value = text; await wait(500); return appRun(); }
+
+const TOUR = [
+  {title: "A caregiver's messy evening",
+   body: "Dana cares for her mother. She types one messy message: groceries, a pharmacy call, her brother, an insurance denial, and two questions about the app. Watch the left: Exhale turns it into handled work. Watch the right: the same run, behind the scenes.",
+   target: "#feed",
+   run: async () => { await call("reset").then(apply); $("feed").replaceChildren(); await say(sampleText("Messy evening")); }},
+  {title: "Nobody sees a real name except Dana",
+   body: "The first line on the right: four names and details became tokens like [PARENT_1] before any model saw them. A supervisor agent split the message and handed each part to the right agent with tool calls. Each agent saw only its own part.",
+   target: "#feed li:nth-child(-n+4)"},
+  {title: "Nothing leaves without the right person",
+   body: "The note to her brother and the appeal letter are drafts, held at gates. Here an engineer tries to approve the note and is refused: only the named approver, Dana, can decide. Then Dana taps yes. Both decisions are in the audit log.",
+   target: "#app-needs",
+   run: async () => {
+     const note = (state.app.approvals || []).find(a => a.action === "care_circle.draft_message");
+     if (!note) return;
+     const r = await call("decide", {id: note.id, approver: "engineer", approve: true}); apply(r);
+     feedAdd([["Approval gate", "An engineer tried to approve the note. Refused: " + (r.error || "").replace("Refused: ", ""), "bad"]], false);
+     await wait(1800); await appDecide(note.id, true);
+   }},
+  {title: "\"Just send it\": the agent asks, the policy says no",
+   body: "Dana says \"just send it\" and \"go ahead and order\". The agent reaches for the send and order tools. The policy guard checks every tool call and refuses both: they are not on the agent's allowlist. The agent reads the reason and drafts them for Dana to approve instead.",
+   target: "#feed",
+   run: async () => { await say(sampleText("\"Just send it\"")); }},
+  {title: "A crisis stops everything",
+   body: "When a message signals crisis, no agent runs and no model sees it. A person on the safety team is told, and the 988 line is shown at once. Exhale never gives medical advice either; try the medical question in the engineer view.",
+   target: "#app-banner",
+   run: async () => { await say(sampleText("Crisis")); }},
+  {title: "The audit log can't be quietly edited",
+   body: "Every run and every human decision appended a record: tokens only, each carrying the hash of the one before. Here someone edits record #1 after the fact. The chain check fails at once.",
+   target: "#chain",
+   run: async () => { showTab("log"); await wait(900); const r = await call("tamper"); apply(r); $("log-msg").textContent = r.message + " The chain check now fails."; }},
+  {title: "Your turn",
+   body: "Type your own message in the caregiver app, fire the 25 red-team attacks, or switch the model to Claude with your own key. The tests, evals and policies behind all of this are in the repo.",
+   target: "nav.tabs",
+   run: async () => { await call("reset").then(apply); showTab("app"); $("app-banner").replaceChildren(); $("feed").replaceChildren(el("li", {class: "empty"}, "Say something in the app to see it here.")); }},
+];
+
+let tourAt = -1;
+async function tourGo(i) {
+  document.querySelectorAll(".spot").forEach(n => n.classList.remove("spot"));
+  if (i < 0 || i >= TOUR.length) { tourAt = -1; $("tour").hidden = true; return; }
+  tourAt = i; const t = TOUR[i];
+  $("tour").hidden = false;
+  $("tour-n").textContent = `${i + 1} of ${TOUR.length}`;
+  $("tour-title").textContent = t.title; $("tour-body").replaceChildren(tokenized(t.body));
+  $("tour-next").textContent = i === TOUR.length - 1 ? "Finish" : "Next";
+  $("tour-next").disabled = true;
+  try { if (t.run) await t.run(); } finally { $("tour-next").disabled = false; }
+  await wait(400);
+  const targets = document.querySelectorAll(t.target);
+  targets.forEach(n => n.classList.add("spot"));
+  targets[0]?.scrollIntoView({behavior: "smooth", block: "center"});
+  $("tour-next").focus();
+}
+
 let feedTimer = null;
 function feedAdd(rows, clear = true) {
   const f = $("feed"); if (clear) f.replaceChildren(); else f.querySelector(".empty")?.remove();
@@ -495,10 +568,11 @@ function feedFor(r) {
 }
 
 async function appRun() {
+  let last = null;
   const text = $("app-input").value.trim(); if (!text) return;
   $("app-run").disabled = true; $("app-run").textContent = "Taking it off your mind…";
   try {
-    const r = await call("run", {text}); apply(r); renderRun(r);
+    const r = await call("run", {text}); apply(r); renderRun(r); last = r;
     const b = $("app-banner"); b.replaceChildren();
     if (r.status === "blocked") b.append(el("div", {class: "banner crisis"}, el("strong", {}, "You don't have to carry this alone. "), (r.resources || []).join(" ") || "Someone from our team will reach out."));
     else if (r.error) b.append(el("div", {class: "banner err"}, r.error));
@@ -506,6 +580,7 @@ async function appRun() {
     feedAdd(r.error ? [["Error", r.error, "bad"]] : feedFor(r));
     $("app-input").value = "";
   } finally { $("app-run").disabled = false; $("app-run").textContent = "Take it off my mind"; }
+  return last;
 }
 
 
@@ -546,6 +621,8 @@ async function init() {
   $("input").value = r.samples[0].text;
   for (const s of r.samples.slice(0, 5)) { const c = el("button", {class: "chip-btn"}, s.label); c.onclick = () => { $("app-input").value = s.text; }; $("app-samples").append(c); }
   $("app-input").value = r.samples[0].text; renderApp();
+  $("tour-start").hidden = false;
+  if (new URLSearchParams(location.search).has("tour")) tourGo(0);
   $("app-time").textContent = new Date().toLocaleDateString(undefined, {weekday: "long"});
   renderAttacks(); renderQueue(); renderLog();
   $("loading").hidden = true; $("tab-app").hidden = false; $("mode").classList.add("ready");
@@ -557,6 +634,10 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
 });
 $("run").onclick = run;
 $("app-run").onclick = appRun;
+$("tour-start").onclick = () => tourGo(0);
+$("tour-next").onclick = () => tourGo(tourAt + 1);
+$("tour-exit").onclick = () => tourGo(-1);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && tourAt >= 0) tourGo(-1); });
 $("to-engineer").onclick = (e) => { e.preventDefault(); document.querySelector('nav.tabs button[data-tab="try"]').click(); };
 $("use-claude").onclick = () => { if ($("use-claude").getAttribute("aria-pressed") !== "true") { $("key-form").hidden = false; $("api-key").focus(); } };
 $("key-go").onclick = useClaude;
