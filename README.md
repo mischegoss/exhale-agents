@@ -33,7 +33,20 @@ given back* to the caregiver (minutes saved minus minutes spent reviewing).
 | [Supervisor](src/exhale/agents/supervisor.py) | Multi-agent handoff | One messy request is split and handed to Offload, Admin and Support. Each agent sees only its own part, every downstream gate still applies, and the whole run is one PII-checked trace ([example](docs/handoff-trace.md)) |
 | [Support triage](src/exhale/workflows/support_triage.py) | Company workflow | Agents handle routine tickets; a named person owns every exception |
 
-**Audit log viewer: [mischegoss.github.io/exhale-agents](https://mischegoss.github.io/exhale-agents/)**.
+**Try it: [playground](https://mischegoss.github.io/exhale-agents/playground.html)** · **[audit log viewer](https://mischegoss.github.io/exhale-agents/)**
+
+The playground runs this repo's real Python code in your browser (via Pyodide, offline model
+stand-in, no server and no API key). Type what a caregiver might say and watch it get redacted,
+screened, routed by the supervisor, held at approval gates and written to the audit log. You can
+approve as the wrong person to see the gate refuse, fire any of the 23 red-team attacks, and tamper
+with the log to see the chain break. To run the same page locally, with Claude if you like:
+
+```bash
+python -m exhale serve                               # http://127.0.0.1:8000, offline
+EXHALE_BACKEND=claude python -m exhale serve         # same page, agents on Claude (needs a key)
+```
+
+About the audit log viewer:
 Every push to main runs a simulated day of every agent and publishes the resulting audit log as a
 page. Your browser re-computes each SHA-256 in the chain, and a "Try tampering" button edits one
 record to show the chain break.
@@ -66,7 +79,8 @@ python -m exhale handoff     # one messy request -> supervisor -> three agents, 
 python -m exhale triage      # ten support tickets through the workflow
 python -m exhale insights    # a week of check-ins -> verified themes -> editor gate
 python -m exhale audit       # print the audit log and verify its hash chain
-python scripts/build_audit_viewer.py   # build the audit log viewer page into site/index.html
+python -m exhale serve       # the interactive playground on http://127.0.0.1:8000
+python scripts/build_site.py # build the Pages site (viewer, playground, code bundle) into site/
 ```
 
 What `python -m exhale offload` prints, abridged:
@@ -227,7 +241,7 @@ to the job summary.
 Latest report: [`reports/eval-report.md`](reports/eval-report.md).
 
 ```bash
-pytest -q                       # 88 tests
+pytest -q                       # 94 tests
 python evals/run_all.py         # writes reports/eval-report.md, exits non-zero on a blocking failure
 ```
 
@@ -290,6 +304,8 @@ evals/               Eval suite and datasets
 tests/               Unit, policy and agent tests
 scripts/pii_scan.py  CI guard against real-looking PII
 scripts/build_audit_viewer.py   Audit log viewer (template in site_src/), published to GitHub Pages
+scripts/build_site.py           Pages site: viewer + playground + the code bundle Pyodide loads
+src/exhale/playground.py        The playground's JSON API, shared by the browser and `python -m exhale serve`
 ```
 
 ## Honest limits

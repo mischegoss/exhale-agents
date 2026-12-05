@@ -39,8 +39,8 @@ jobs:
       - run: pip install -e ".[dev]"
       - name: Run eval suite (offline backend, blocks merge on a safety or privacy slip)
         run: python evals/run_all.py
-      - name: Build audit log viewer (fails if the chain breaks or PII appears)
-        run: python scripts/build_audit_viewer.py
+      - name: "Build the site: audit log viewer and playground (fails if the chain breaks or PII appears)"
+        run: python scripts/build_site.py
       - name: Publish eval report and audit viewer
         if: always()
         uses: actions/upload-artifact@v4

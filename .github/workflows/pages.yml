@@ -22,8 +22,8 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install -e ".[dev]"
-      - name: Run a simulated day and build the viewer (fails if the chain breaks or PII appears)
-        run: python scripts/build_audit_viewer.py
+      - name: "Build the site: audit log viewer, playground and its code bundle (fails if the chain breaks or PII appears)"
+        run: python scripts/build_site.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: {path: site}
