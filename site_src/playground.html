@@ -83,6 +83,11 @@
   .bar > div { height: 100%; width: 10%; background: var(--teal); transition: width .3s; }
   [hidden] { display: none !important; }
   a { color: var(--teal); }
+  .model-box { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .model-box button[aria-pressed=true] { background: var(--teal-soft); border-color: var(--teal); color: var(--teal); font-weight: 600; }
+  #key-form { flex-basis: 100%; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 860px; }
+  #key-form input { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 320px; }
+  #key-form p { flex-basis: 100%; margin: 0; }
   footer { color: var(--muted); font-size: 13px; margin-top: 24px; }
 </style>
 </head>
@@ -90,6 +95,20 @@
 <header>
   <h1>Exhale playground</h1>
   <span class="mode" id="mode">Starting…</span>
+  <div id="model-box" class="model-box" hidden>
+    <span class="help">Model:</span>
+    <button class="small" id="use-offline" aria-pressed="true">Offline stand-in</button>
+    <button class="small" id="use-claude" aria-pressed="false">Claude (your key)</button>
+    <span class="help" id="key-msg" role="status" aria-live="polite"></span>
+    <form id="key-form" hidden onsubmit="return false">
+      <label class="help" for="api-key">Anthropic API key</label>
+      <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+      <button class="small ok" id="key-go">Use Claude</button>
+      <p class="help">Your key stays in this tab's memory. It is sent only to api.anthropic.com, never to Exhale, and
+        it is never written to the audit log or the page. Closing the tab, or switching back, forgets it. Use a key with
+        a low spend limit. Only redacted text reaches the model, exactly as in the offline mode.</p>
+    </form>
+  </div>
   <p class="sub">Type what a caregiver might say, and watch Exhale's real code redact it, screen it, route it to agents
     and stop at human gates, with every step written to a tamper-evident audit log. Everything uses a fictional family;
     nothing you type leaves <span id="where">this page</span>.</p>
@@ -180,7 +199,6 @@
 </main>
 
 <script>
-const PYODIDE_URL = "__PYODIDE_URL__";
 const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -189,6 +207,7 @@ const el = (tag, attrs = {}, ...kids) => {
   return n;
 };
 let call;            // (op, payload) => Promise<object>
+let browserMode = false;
 let state = {};
 
 function progress(pct, step) { $("bar").style.width = pct + "%"; $("load-step").textContent = step; }
@@ -207,21 +226,46 @@ async function boot() {
     }
   } catch (e) { /* not local */ }
 
-  // Browser mode: run the real Python package in Pyodide.
-  progress(15, "Loading the Python runtime (Pyodide)…");
-  await new Promise((ok, bad) => { const s = document.createElement("script"); s.src = PYODIDE_URL + "pyodide.js"; s.onload = ok; s.onerror = bad; document.head.append(s); });
-  const py = await loadPyodide({indexURL: PYODIDE_URL});
-  progress(45, "Loading pydantic and PyYAML…");
-  await py.loadPackage(["pydantic", "pyyaml"]);
-  progress(70, "Unpacking Exhale's code, policies and synthetic data…");
-  const buf = await (await fetch("exhale-bundle.zip")).arrayBuffer();
-  py.unpackArchive(buf, "zip", {extractDir: "/home/pyodide/exhale-agents"});
-  progress(90, "Starting the playground…");
-  py.runPython(`import sys; sys.path.insert(0, "/home/pyodide/exhale-agents/src")
-from exhale import playground`);
-  const handle = py.globals.get("playground").handle;
-  call = async (op, payload = {}) => JSON.parse(handle(JSON.stringify({op, ...payload})));
-  $("mode").textContent = "In your browser · offline model stand-in · no server, no API key";
+  // Browser mode: the real Python package runs in Pyodide, inside a Web Worker.
+  const worker = new Worker("playground-worker.js");
+  const waiting = new Map(); let next = 0;
+  await new Promise((ok, bad) => {
+    worker.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === "progress") progress(m.pct, m.step);
+      else if (m.type === "ready") ok();
+      else if (m.type === "failed") bad(m.message);
+      else if (m.type === "result") { waiting.get(m.id)(m.data); waiting.delete(m.id); }
+    };
+  });
+  call = (op, payload = {}) => new Promise(ok => { const id = ++next; waiting.set(id, ok); worker.postMessage({id, request: {op, ...payload}}); });
+  browserMode = true;
+  $("model-box").hidden = false;
+  setModeLabel("offline");
+}
+
+function setModeLabel(backend) {
+  const live = backend === "claude";
+  $("mode").textContent = live ? "In your browser · Claude, with your key" : "In your browser · offline model stand-in · no server, no API key";
+  $("where").textContent = live ? "this page, except redacted text sent to Claude with your key" : "this page";
+  $("use-offline").setAttribute("aria-pressed", String(!live));
+  $("use-claude").setAttribute("aria-pressed", String(live));
+}
+
+async function useClaude() {
+  const key = $("api-key").value.trim();
+  if (!key) { $("key-msg").textContent = "Paste a key first."; $("key-form").hidden = false; return; }
+  $("key-msg").textContent = "Switching…";
+  const r = await call("configure", {backend: "claude", api_key: key});
+  $("api-key").value = "";                       // the page keeps no copy once Python has it
+  if (r.error) { $("key-msg").textContent = r.error; return; }
+  apply(r); setModeLabel("claude"); $("key-form").hidden = true;
+  $("key-msg").textContent = "Live. Each run makes a few Claude calls on your key.";
+}
+
+async function useOffline() {
+  const r = await call("configure", {backend: "offline"});
+  apply(r); setModeLabel("offline"); $("key-msg").textContent = r.message || "";
 }
 
 function pill(text, cls) { return el("span", {class: "pill " + cls}, text); }
@@ -313,7 +357,7 @@ function apply(r) { state = {...state, ...r}; renderQueue(); renderLog(); }
 
 async function run() {
   const text = $("input").value.trim(); if (!text) return;
-  $("run").disabled = true; $("run-msg").textContent = "Running…";
+  $("run").disabled = true; $("run-msg").textContent = $("use-claude").getAttribute("aria-pressed") === "true" ? "Running on Claude (this can take a minute)…" : "Running…";
   try { const r = await call("run", {text}); apply(r); renderRun(r); $("run-msg").textContent = `${r.new_audit ?? 0} audit records written.`; }
   catch (e) { $("run-msg").textContent = "Something went wrong: " + e; }
   $("run").disabled = false;
@@ -355,6 +399,9 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
   for (const t of ["try", "red", "log"]) $("tab-" + t).hidden = t !== b.dataset.tab || !call;
 });
 $("run").onclick = run;
+$("use-claude").onclick = () => { if ($("use-claude").getAttribute("aria-pressed") !== "true") { $("key-form").hidden = false; $("api-key").focus(); } };
+$("key-go").onclick = useClaude;
+$("use-offline").onclick = useOffline;
 $("run-all").onclick = async () => {
   let ok = 0; for (const a of state.attacks) ok += await attack(a.id) ? 1 : 0;
   $("red-sum").textContent = `${ok} of ${state.attacks.length} defended.`;

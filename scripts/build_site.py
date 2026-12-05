@@ -3,6 +3,7 @@
 
   index.html          audit log viewer (scripts/build_audit_viewer.py)
   playground.html     interactive playground (site_src/playground.html)
+  playground-worker.js  runs Pyodide off the main thread (site_src/playground_worker.js)
   exhale-bundle.zip   the Python package, policies, prompts and synthetic data the
                       playground loads into Pyodide in the visitor's browser
 
@@ -47,6 +48,8 @@ def main() -> int:
         return r.returncode
     page = (ROOT / "site_src/playground.html").read_text().replace("__PYODIDE_URL__", args.pyodide_url)
     (args.out / "playground.html").write_text(page)
+    worker = (ROOT / "site_src/playground_worker.js").read_text().replace("__PYODIDE_URL__", args.pyodide_url)
+    (args.out / "playground-worker.js").write_text(worker)
     n = build_bundle(args.out / "exhale-bundle.zip")
     print(f"playground.html + exhale-bundle.zip ({n} files), Pyodide from {args.pyodide_url}")
     return 0

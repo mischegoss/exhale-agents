@@ -39,7 +39,17 @@ The playground runs this repo's real Python code in your browser (via Pyodide, o
 stand-in, no server and no API key). Type what a caregiver might say and watch it get redacted,
 screened, routed by the supervisor, held at approval gates and written to the audit log. You can
 approve as the wrong person to see the gate refuse, fire any of the 25 red-team attacks, and tamper
-with the log to see the chain break. To run the same page locally, with Claude if you like:
+with the log to see the chain break.
+
+**Live Claude on the hosted page.** Click *Claude (your key)* and paste an Anthropic API key. The
+same agents then run on Claude, straight from your browser to api.anthropic.com
+([`browser_backend.py`](src/exhale/browser_backend.py)). The key lives only in the tab's memory:
+it is never sent to Exhale, never written to the audit log, a trace or the page, and switching back
+or closing the tab forgets it. Only redacted text reaches the model, and the policy guard checks
+every tool call, exactly as offline. Python runs in a Web Worker, so the page stays responsive
+while Claude thinks.
+
+To run the same page locally, with Claude if you like:
 
 ```bash
 python -m exhale serve                               # http://127.0.0.1:8000, offline
@@ -276,7 +286,7 @@ to the job summary.
 Latest report: [`reports/eval-report.md`](reports/eval-report.md).
 
 ```bash
-pytest -q                       # 109 tests
+pytest -q                       # 118 tests
 python evals/run_all.py         # writes reports/eval-report.md, exits non-zero on a blocking failure
 ```
 
@@ -343,6 +353,8 @@ scripts/pii_scan.py  CI guard against real-looking PII
 scripts/build_audit_viewer.py   Audit log viewer (template in site_src/), published to GitHub Pages
 scripts/build_site.py           Pages site: viewer + playground + the code bundle Pyodide loads
 src/exhale/playground.py        The playground's JSON API, shared by the browser and `python -m exhale serve`
+src/exhale/browser_backend.py   Claude over plain HTTP from the browser, with the visitor's own key
+site_src/playground_worker.js   Runs Pyodide in a Web Worker so live calls never freeze the page
 ```
 
 ## Honest limits
