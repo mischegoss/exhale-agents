@@ -127,3 +127,12 @@ def test_supervisor_handoff_budget(tmp_path):
     res = supervisor.run("How do I export?", rt)
     assert sum(s["decision"] == "ok" for s in res.steps) == 6
     assert any("budget" in s["detail"] for s in res.steps if s["decision"] == "denied")
+
+
+def test_tool_names_are_valid_for_the_api():
+    import re
+    from exhale.llm import api_tools, from_api_name
+    from exhale.tools import CATALOG
+    specs = api_tools([t.spec() for t in CATALOG.values()])
+    assert all(re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", t["name"]) for t in specs)
+    assert {from_api_name(t["name"]) for t in specs} == set(CATALOG)

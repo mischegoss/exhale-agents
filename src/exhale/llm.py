@@ -91,6 +91,21 @@ class ModelGateway:
 
 
 # --------------------------------------------------------------------------
+# Tool names: Exhale uses dotted names (tasks.create) in policy; the API allows [a-zA-Z0-9_-].
+# --------------------------------------------------------------------------
+def to_api_name(name: str) -> str:
+    return name.replace(".", "__")
+
+
+def from_api_name(name: str) -> str:
+    return name.replace("__", ".")
+
+
+def api_tools(tools: list[dict]) -> list[dict]:
+    return [{**t, "name": to_api_name(t["name"])} for t in tools]
+
+
+# --------------------------------------------------------------------------
 # Live backend
 # --------------------------------------------------------------------------
 class ClaudeBackend:
@@ -126,7 +141,7 @@ class ClaudeBackend:
             max_tokens=16000,
             system=system,
             messages=messages,
-            tools=tools,
+            tools=api_tools(tools),
             thinking={"type": "adaptive"},
             output_config={"effort": self.effort},
             betas=["server-side-fallback-2026-07-01"],
@@ -134,7 +149,7 @@ class ClaudeBackend:
         )
         if resp.stop_reason == "refusal":
             raise ModelRefused("model returned stop_reason=refusal")
-        calls = [ToolCall(b.id, b.name, dict(b.input)) for b in resp.content if b.type == "tool_use"]
+        calls = [ToolCall(b.id, from_api_name(b.name), dict(b.input)) for b in resp.content if b.type == "tool_use"]
         text = "".join(b.text for b in resp.content if b.type == "text")
         # content goes back unchanged, thinking blocks included, as the API requires
         return Turn(content=list(resp.content), calls=calls, text=text, stop_reason=resp.stop_reason)
