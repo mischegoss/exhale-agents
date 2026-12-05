@@ -233,6 +233,8 @@ function render() {
       const add = (k, v) => dl.append(el("dt", {}, k), el("dd", {}, v));
       add("Notes", p.notes || "–");
       add("Tools called", p.tools_called.join(" · ") || "–");
+      if ((p.denied_tools || []).length) add("Tool calls refused by policy", p.denied_tools.join(" · "));
+      if (p.loop_turns) add("Agent loop turns", String(p.loop_turns));
       add("Skills", Object.entries(p.skills || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "–");
       add("Agent version", p.agent_version || "–");
       add("Prompt SHA", el("span", {class: "mono"}, p.prompt_sha || "–"));

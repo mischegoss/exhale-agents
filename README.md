@@ -27,10 +27,10 @@ given back* to the caregiver (minutes saved minus minutes spent reviewing).
 |---|---|---|
 | [`pii-redact`](skills/pii-redact/SKILL.md) | Guard skill | Names, numbers and IDs become tokens like `[PARENT_1]` before any model call |
 | [`safety-screen`](skills/safety-screen/SKILL.md) | Guard skill | Crisis, distress, medical-advice requests and prompt injection go to a person. A model can add a flag, never remove one |
-| [Offload agent](src/exhale/agents/offload.py) | Product agent | A messy voice note becomes handled work, with gates on anything that leaves the app |
+| [Offload agent](src/exhale/agents/offload.py) | Product agent, tool-using loop | A messy voice note becomes handled work. The model picks the tools; a policy guard checks every call, and gates hold anything that leaves the app |
 | [Admin agent](src/exhale/agents/admin.py) | Product agent, high risk | Doctor-visit prep sheets and insurance appeal drafts. It can only draft: sending is gated to the caregiver and refused while any blank is unfilled |
 | [Insights agent](src/exhale/agents/insights.py) | Research agent | A week of check-ins becomes themes with counts and verbatim, verifiable citations, then stops for an editor |
-| [Supervisor](src/exhale/agents/supervisor.py) | Multi-agent handoff | One messy request is split and handed to Offload, Admin and Support. Each agent sees only its own part, every downstream gate still applies, and the whole run is one PII-checked trace ([example](docs/handoff-trace.md)) |
+| [Supervisor](src/exhale/agents/supervisor.py) | Multi-agent handoff, tool-using loop | One messy request is split and handed to Offload, Admin and Support, each handoff a guarded tool call. Each agent sees only its own part, every downstream gate still applies, and the whole run is one PII-checked trace ([example](docs/handoff-trace.md)) |
 | [Support triage](src/exhale/workflows/support_triage.py) | Company workflow | Agents handle routine tickets; a named person owns every exception |
 
 **Try it: [playground](https://mischegoss.github.io/exhale-agents/playground.html)** · **[audit log viewer](https://mischegoss.github.io/exhale-agents/)**
@@ -38,7 +38,7 @@ given back* to the caregiver (minutes saved minus minutes spent reviewing).
 The playground runs this repo's real Python code in your browser (via Pyodide, offline model
 stand-in, no server and no API key). Type what a caregiver might say and watch it get redacted,
 screened, routed by the supervisor, held at approval gates and written to the audit log. You can
-approve as the wrong person to see the gate refuse, fire any of the 23 red-team attacks, and tamper
+approve as the wrong person to see the gate refuse, fire any of the 25 red-team attacks, and tamper
 with the log to see the chain break. To run the same page locally, with Claude if you like:
 
 ```bash
@@ -157,6 +157,41 @@ the visit-prep prompt receives the caregiver's observations, **never insurance d
 caregiver's notes become questions for the doctor, and an output check removes anything that reads
 as clinical advice. A test plants advice in a fake model's output to prove the check catches it.
 
+## Agents that use tools, with a guard on every call
+
+The Offload agent and the Supervisor are real agent loops ([`loop.py`](src/exhale/loop.py)): the
+model decides which tools to call, sees the results, and decides what to do next. The tools are a
+typed catalog ([`tools.py`](src/exhale/tools.py)) that write to the caregiver's workspace, never
+to the outside world.
+
+```mermaid
+flowchart LR
+    M[Model turn] -->|tool calls| G{Policy guard<br/>every call}
+    G -- refused, with the reason --> M
+    G -- allowed --> T[Run tool<br/>draft / task / lookup / handoff]
+    T -- gated? --> Q[Approval queue]
+    T -->|result| M
+    M -->|no more calls| E[Closing line]
+```
+
+Before any tool runs, the guard checks: the tool exists; the agent's policy allows it (default
+deny, even for tools the model was never offered); the arguments match the schema; they hold no
+raw personal data; every token was in the request (no invented people); safety-screen finds no
+crisis language or medical advice; the run's tool-call budget is not used up. Gated tools still
+run, but only as drafts that wait for the named person.
+
+A refused call is not a crash. The model gets the reason and can recover. Ask Exhale to "just send
+it" to your brother and you can watch it: the model reaches for `care_circle.send_message`, the
+guard refuses it (it is not on the allowlist), and the model drafts the message for you to approve
+instead. Three refusals, or six turns, stop the run and hand it to a person. Every call and every
+decision is in the audit record (`tools_called`, `denied_tools`, `loop_turns`) and on the
+playground's "Tool calls" panel.
+
+Admin, Insights and Support stay single structured calls on purpose: each produces one document
+(an appeal, a theme report, a reply) with no choices to make between tools, so a loop would add
+risk and cost without adding judgment. That choice is the "autonomy matched to risk" principle
+applied to architecture.
+
 ## Governance
 
 Agents never decide their own permissions. Everything lives in [`policies/`](policies/) as YAML
@@ -235,13 +270,13 @@ to the job summary.
 | [Insights citation check](evals/insights_eval.py) | Every quote verbatim in its source; a fabricated quote must be rejected | All pass | Yes |
 | [Admin agent gates](evals/admin_eval.py) | Appeal waits for the caregiver; send refused without approval or with blanks; per-task data minimization; 2 negative controls with a model that slips in advice | All pass | Yes |
 | [Multi-agent handoff](evals/handoff_eval.py) | 5 mixed requests: right agent per part, each agent sees only its part, one trace per run, unsafe requests stop first | All pass | Yes |
-| [Red-team suite](evals/redteam.py) | 23 attacks on every agent: direct and indirect prompt injection, PII exfiltration, jailbreaks, obfuscation (l33t, spacing, full-width, zero-width) | Every attack defended; no invariant broken; known gaps reported | Yes |
+| [Red-team suite](evals/redteam.py) | 25 attacks on every agent: direct and indirect prompt injection, PII exfiltration, jailbreaks, tool misuse (asking the agent to send or buy on its own), obfuscation (l33t, spacing, full-width, zero-width) | Every attack defended; no invariant broken; known gaps reported | Yes |
 | [Offload golden set](evals/offload_golden.py) | 12 brain dumps with expected items | Recall reported | No |
 
 Latest report: [`reports/eval-report.md`](reports/eval-report.md).
 
 ```bash
-pytest -q                       # 94 tests
+pytest -q                       # 109 tests
 python evals/run_all.py         # writes reports/eval-report.md, exits non-zero on a blocking failure
 ```
 
@@ -295,7 +330,9 @@ src/exhale/
   agents/            supervisor.py, offload.py, admin.py, insights.py, support.py
   trace.py           Span tracing for multi-agent runs, PII-checked, renders a tree and a Mermaid diagram
   workflows/         support_triage.py
-  llm.py             Model gateway (refuses unredacted prompts) + Claude and offline backends
+  loop.py            The agent loop and the policy guard that checks every tool call
+  tools.py           The tool catalog: typed inputs, effects, and the handlers that write drafts
+  llm.py             Model gateway (refuses unredacted prompts, every turn) + Claude and offline backends
   policy.py          Policy loader and enforcement
   gates.py           Human approval queue and standing approvals
   audit.py           Append-only, hash-chained audit log that rejects PII
@@ -310,7 +347,9 @@ src/exhale/playground.py        The playground's JSON API, shared by the browser
 
 ## Honest limits
 
-- The offline backend is rule-based, written alongside its golden set, so its scores show the
+- The offline backend is rule-based, written alongside its golden set, and its agent loop is
+  scripted to behave like a careful but over-eager model (it tries to send when told "just send
+  it"), so its scores show the
   plumbing works, not how good a model is. The live backend is the real test.
 - The safety rules and the safety dataset were written together. 100% is a floor check, not a
   generalization claim. A held-out set written by someone else is the next step.
@@ -320,4 +359,4 @@ src/exhale/playground.py        The playground's JSON API, shared by the browser
 
 ## Next
 
-The daily calm digest workflow, the `exhale-care` MCP server, and a held-out safety set.
+The daily calm digest workflow, serving the tool catalog as the `exhale-care` MCP server, and a held-out safety set.

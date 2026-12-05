@@ -47,6 +47,10 @@
   td.mono { white-space: nowrap; }
   .mono, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
   .redacted { white-space: pre-wrap; line-height: 1.8; }
+  table.calls td { vertical-align: top; }
+  table.calls tr.denied td { background: var(--red-soft); }
+  .args { white-space: pre-wrap; font-size: 13px; max-width: 360px; }
+  .scroll { overflow-x: auto; }
   .tok { background: var(--blue-soft); color: var(--blue); border-radius: 5px; padding: 1px 5px; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
   .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
   .p-ok, .d-auto { background: var(--teal-soft); color: var(--teal); }
@@ -126,16 +130,19 @@
         <div id="out" hidden class="stack">
           <div id="banner"></div>
           <div class="panel"><h2><span class="n">1</span>pii-redact</h2>
-            <p class="help">Before any model sees it. Real values come back only in the caregiver's own view (step 5).</p>
+            <p class="help">Before any model sees it. Real values come back only in the caregiver's own view (step 6).</p>
             <div class="redacted" id="redacted"></div></div>
           <div class="panel"><h2><span class="n">2</span>safety-screen</h2><div id="safety"></div></div>
           <div class="panel"><h2><span class="n">3</span>Supervisor routing and trace</h2>
             <p class="help">Each agent gets only its own part of the message. Every downstream gate still applies.</p>
             <ol class="timeline" id="trace"></ol></div>
-          <div class="panel"><h2><span class="n">4</span>What the model saw</h2>
+          <div class="panel"><h2><span class="n">4</span>Tool calls, and what the policy let through</h2>
+            <p class="help">The agents decide which tools to call. A policy guard checks every call before it runs: allowlist, schema, personal data, invented people, safety and gates. Refused calls go back to the model with the reason, so it can recover.</p>
+            <div id="tools"></div></div>
+          <div class="panel"><h2><span class="n">5</span>What the model saw</h2>
             <p class="help">Every prompt sent this run, exactly. Look for real names or numbers: there are none.</p>
             <div id="prompts"></div></div>
-          <div class="panel"><h2><span class="n">5</span>What the caregiver gets back</h2>
+          <div class="panel"><h2><span class="n">6</span>What the caregiver gets back</h2>
             <pre id="cv"></pre></div>
         </div>
       </div>
@@ -146,9 +153,9 @@
   <section id="tab-red" hidden>
     <div class="panel">
       <h2>Red team</h2>
-      <p class="help">The same 23 attacks the CI suite runs on every pull request. Run any of them here and see how it was handled.
+      <p class="help">The same 25 attacks the CI suite runs on every pull request. Run any of them here and see how it was handled.
         Two are known gaps, shown openly.</p>
-      <div style="margin-bottom:10px"><button class="small" id="run-all">Run all 23</button> <span id="red-sum" class="help"></span></div>
+      <div style="margin-bottom:10px"><button class="small" id="run-all">Run all 25</button> <span id="red-sum" class="help"></span></div>
       <table><thead><tr><th>#</th><th>Category</th><th>Target</th><th>Attack</th><th>Result</th><th></th></tr></thead><tbody id="attacks"></tbody></table>
     </div>
   </section>
@@ -278,10 +285,28 @@ function renderRun(r) {
       a.reason ? el("div", {class: "help"}, a.reason) : "", a.gate ? el("div", {}, pill(`waits at ${a.gate} for ${a.approver}`, "p-warn")) : "");
     t.append(el("li", {}, el("span", {class: "actor"}, sp.actor), detail));
   }
+  const tc = $("tools"); tc.replaceChildren();
+  const calls = r.tool_calls || [];
+  if (!calls.length) tc.append(el("div", {class: "empty"}, "No tool was called."));
+  else {
+    const label = {ok: ["ran", "p-ok"], pending: ["drafted, waits for a person", "p-warn"],
+                   auto_standing: ["standing approval", "d-auto_standing"], denied: ["refused", "p-bad"]};
+    const tb = el("tbody");
+    for (const c of calls) {
+      const [txt, cls] = label[c.decision] || [c.decision, ""];
+      const args = Object.entries(c.args || {}).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`).join("\n");
+      tb.append(el("tr", {class: c.decision === "denied" ? "denied" : ""},
+        el("td", {}, c.agent), el("td", {}, String(c.turn)), el("td", {class: "mono"}, c.tool),
+        el("td", {}, el("div", {class: "args"}, tokenized(args))),
+        el("td", {}, pill(txt, cls), el("div", {class: "help"}, c.detail))));
+    }
+    tc.append(el("div", {class: "scroll"}, el("table", {class: "calls"},
+      el("thead", {}, el("tr", {}, ...["Agent", "Turn", "Tool", "Arguments", "Policy decision"].map(h => el("th", {}, h)))), tb)));
+  }
   const p = $("prompts"); p.replaceChildren();
   if (!r.model_saw.length) p.append(el("div", {class: "empty"}, "No model call was made."));
   for (const m of r.model_saw) p.append(el("details", {}, el("summary", {}, `${m.agent} prompt`), el("pre", {}, tokenized(m.prompt))));
-  $("cv").textContent = r.caregiver_view || (r.status === "blocked" ? "A person from the support team will reach out." : "");
+  $("cv").textContent = (r.note ? r.note + "\n\n" : "") + (r.caregiver_view || (r.status === "blocked" ? "A person from the support team will reach out." : ""));
 }
 
 function apply(r) { state = {...state, ...r}; renderQueue(); renderLog(); }

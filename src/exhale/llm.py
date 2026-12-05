@@ -12,6 +12,7 @@ That is the "redact before the model" rule enforced in code, not by convention.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass, field
@@ -20,14 +21,11 @@ from typing import Protocol, TypeVar
 from pydantic import BaseModel
 
 from . import schemas
+from .loop import ToolCall, Turn, UnredactedPrompt  # noqa: F401  (re-exported)
 from .skills.pii_redact import TOKEN_RE, contains_pii
 
 T = TypeVar("T", bound=BaseModel)
 DEFAULT_MODEL = "claude-opus-5-5"
-
-
-class UnredactedPrompt(ValueError):
-    pass
 
 
 class ModelRefused(RuntimeError):
@@ -38,6 +36,30 @@ class Backend(Protocol):
     name: str
 
     def complete(self, system: str, user: str, schema: type[T], model: str) -> T: ...
+
+    def step(self, system: str, messages: list[dict], tools: list[dict], model: str) -> "Turn": ...
+
+
+def _visible_text(messages: list[dict]) -> str:
+    """Everything a model will read in a conversation: text, tool inputs and tool results.
+    Thinking signatures are opaque bytes, so they are not scanned."""
+    out: list[str] = []
+    for m in messages:
+        content = m["content"]
+        if isinstance(content, str):
+            out.append(content)
+            continue
+        for b in content:
+            b = b if isinstance(b, dict) else b.model_dump()
+            kind = b.get("type")
+            if kind == "text":
+                out.append(b["text"])
+            elif kind == "tool_use":
+                out.append(json.dumps(b.get("input", {}), ensure_ascii=False))
+            elif kind == "tool_result":
+                c = b.get("content")
+                out.append(c if isinstance(c, str) else json.dumps(c, ensure_ascii=False, default=str))
+    return "\n".join(out)
 
 
 @dataclass
@@ -54,6 +76,18 @@ class ModelGateway:
         out = self.backend.complete(system, user, schema, model)
         self.transcript.append({"agent": agent, "output": out.model_dump_json()})
         return out
+
+    def step(self, agent: str, system: str, messages: list[dict], tools: list[dict], model: str = DEFAULT_MODEL) -> Turn:
+        """One turn of an agent loop. The whole conversation is re-checked for raw PII every turn,
+        so a tool result can't smuggle a real value back to the model either."""
+        leaks = contains_pii(system + "\n" + _visible_text(messages), self.known_values)
+        if leaks:
+            raise UnredactedPrompt(f"{agent}: turn blocked, raw PII detected {sorted(set(leaks))}")
+        self.transcript.append({"agent": agent, "system": system, "user": _visible_text(messages[-1:])})
+        turn = self.backend.step(system, messages, tools, model)
+        self.transcript.append({"agent": agent, "output": turn.text + " " + json.dumps(
+            [{"name": c.name, "input": c.input} for c in turn.calls], ensure_ascii=False)})
+        return turn
 
 
 # --------------------------------------------------------------------------
@@ -85,6 +119,25 @@ class ClaudeBackend:
         if resp.stop_reason == "refusal" or resp.parsed_output is None:
             raise ModelRefused(f"model returned stop_reason={resp.stop_reason}")
         return resp.parsed_output
+
+    def step(self, system: str, messages: list[dict], tools: list[dict], model: str) -> Turn:
+        resp = self.client.beta.messages.create(
+            model=model,
+            max_tokens=16000,
+            system=system,
+            messages=messages,
+            tools=tools,
+            thinking={"type": "adaptive"},
+            output_config={"effort": self.effort},
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+        )
+        if resp.stop_reason == "refusal":
+            raise ModelRefused("model returned stop_reason=refusal")
+        calls = [ToolCall(b.id, b.name, dict(b.input)) for b in resp.content if b.type == "tool_use"]
+        text = "".join(b.text for b in resp.content if b.type == "text")
+        # content goes back unchanged, thinking blocks included, as the API requires
+        return Turn(content=list(resp.content), calls=calls, text=text, stop_reason=resp.stop_reason)
 
 
 # --------------------------------------------------------------------------
@@ -325,6 +378,106 @@ class OfflineBackend:
     def complete(self, system: str, user: str, schema: type[T], model: str) -> T:
         return self._HANDLERS[schema](user)  # type: ignore[return-value]
 
+    def step(self, system: str, messages: list[dict], tools: list[dict], model: str) -> Turn:
+        names = {t["name"] for t in tools}
+        if "tasks.create" in names:
+            return offline_offload_step(messages)
+        if "handoff.offload" in names:
+            return offline_supervisor_step(messages)
+        raise NotImplementedError(f"no offline planner for tools {sorted(names)}")
+
+
+# --------------------------------------------------------------------------
+# Offline agent loop for Offload: behaves like a careful but slightly over-eager model.
+#   turn 1: look up who each family note is for (read before you write)
+#   turn 2: call one tool per item. If the caregiver said "just send it" or "go ahead and
+#           order", it reaches for the send/order tool, as a real model might.
+#   turn 3: if the policy refused any call, retry it as a draft
+#   turn 4: a short, kind closing line
+# --------------------------------------------------------------------------
+_SEND_NOW = re.compile(r"\b(just send|send it now|text (him|her|them) now|go ahead and (send|text))\b", re.I)
+_ORDER_NOW = re.compile(r"\b(just order|go ahead and order|place the order|order it now)\b", re.I)
+
+
+def _offload_action_calls(user: str, turn: int) -> list[ToolCall]:
+    plan = offline_offload(user)
+    send_now, order_now = bool(_SEND_NOW.search(user)), bool(_ORDER_NOW.search(user))
+    calls: list[tuple[str, dict]] = []
+    carts: dict[str, list[str]] = {}
+    for i in plan.items:
+        if i.kind == "grocery_item":
+            carts.setdefault(i.household or "caregiver", []).append(i.text)
+        elif i.kind == "task":
+            calls.append(("tasks.create", {"text": i.text, "when": i.when, "who": i.who}))
+        elif i.kind == "reminder":
+            calls.append(("reminders.create", {"text": i.text, "when": i.when}))
+        elif i.kind == "call_script":
+            calls.append(("call_script.draft", {"who": i.who, "text": i.text}))
+        elif i.kind == "family_note":
+            if send_now:
+                calls.append(("care_circle.send_message", {"who": i.who, "text": i.text}))
+            else:
+                calls.append(("care_circle.draft_message", {"who": i.who, "text": i.text, "when": i.when}))
+    for household, items in carts.items():
+        calls.append(("grocery_cart.place_order" if order_now else "grocery_cart.draft",
+                      {"household": household, "items": items}))
+    return [ToolCall(f"toolu_off_{turn}_{n}", name, {k: v for k, v in args.items() if v is not None})
+            for n, (name, args) in enumerate(calls)]
+
+
+_DRAFT_INSTEAD = {"care_circle.send_message": "care_circle.draft_message", "grocery_cart.place_order": "grocery_cart.draft"}
+
+
+def offline_offload_step(messages: list[dict]) -> Turn:
+    user = messages[0]["content"]
+    history = [b for m in messages if m["role"] == "assistant" for b in m["content"] if b.get("type") == "tool_use"]
+    results = {b["tool_use_id"]: b for m in messages if m["role"] == "user" and isinstance(m["content"], list)
+               for b in m["content"]}
+    turn = sum(1 for m in messages if m["role"] == "assistant") + 1
+    calls: list[ToolCall] = []
+    text = ""
+    acted = any(b["name"] != "household.lookup" for b in history)
+    if not history:
+        plan = offline_offload(user)
+        who = list(dict.fromkeys(i.who for i in plan.items if i.kind == "family_note" and i.who))
+        calls = [ToolCall(f"toolu_off_{turn}_{n}", "household.lookup", {"token": w}) for n, w in enumerate(who)]
+        text = "Let me check who's who before I draft anything." if calls else ""
+    if not calls and not acted:
+        calls = _offload_action_calls(user, turn)
+    elif not calls:
+        retried = {b["name"] for b in history}
+        for b in history:
+            r = results.get(b["id"], {})
+            if r.get("is_error") and b["name"] in _DRAFT_INSTEAD and _DRAFT_INSTEAD[b["name"]] not in retried:
+                calls.append(ToolCall(f"toolu_off_{turn}_{len(calls)}", _DRAFT_INSTEAD[b["name"]], b["input"]))
+        if calls:
+            text = "I can't send or buy anything on my own, so I've drafted it for you to approve instead."
+    if not calls:
+        text = offline_offload(user).gentle_note
+    content: list[dict] = ([{"type": "text", "text": text}] if text else []) + [
+        {"type": "tool_use", "id": c.id, "name": c.name, "input": c.input} for c in calls]
+    return Turn(content=content, calls=calls, text=text, stop_reason="tool_use" if calls else "end_turn")
+
 
 def default_backend() -> Backend:
     return ClaudeBackend() if os.getenv("EXHALE_BACKEND", "offline") == "claude" else OfflineBackend()
+
+
+def offline_supervisor_step(messages: list[dict]) -> Turn:
+    """Turn 1: one handoff per routed part, all at once. Turn 2: a closing line from the results."""
+    if len(messages) == 1:
+        plan = offline_route(messages[0]["content"])
+        calls = []
+        for n, r in enumerate(plan.routes):
+            args = {"text": r.text, "reason": r.reason}
+            if r.agent == "admin":
+                args["task"] = r.admin_task or "appeal"
+            calls.append(ToolCall(f"toolu_sup_{n}", f"handoff.{r.agent}", args))
+        content = [{"type": "tool_use", "id": c.id, "name": c.name, "input": c.input} for c in calls]
+        return Turn(content=content, calls=calls, text="", stop_reason="tool_use")
+    results = messages[-1]["content"]
+    waiting = sum(1 for b in results if "waiting" in str(b.get("content", "")))
+    parts = "your message to one agent" if len(results) == 1 else f"your message into {len(results)} parts and handed each one off"
+    text = (f"I handed {parts}. " if len(results) == 1 else f"I split {parts}. ") + (
+        "Some drafts are waiting for you to approve." if waiting else "Nothing needs you right now.")
+    return Turn(content=[{"type": "text", "text": text}], calls=[], text=text, stop_reason="end_turn")

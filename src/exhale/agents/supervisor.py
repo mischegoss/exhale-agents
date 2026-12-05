@@ -1,6 +1,7 @@
 """Supervisor: one messy request in, handed off across Offload, Admin and Support, with a trace.
 
-The supervisor holds no tools of its own except handoffs. It redacts and screens once at the
+The supervisor is an agent loop whose only tools are handoffs: the model decides which agent
+gets which part, and the policy guard checks each handoff before it runs. It redacts and screens once at the
 front door, routes each part to one agent, and passes each agent ONLY its own part. Every
 downstream agent still runs its own guard skills, policy and gates, and every audit record
 from the run carries the same trace id.
@@ -14,9 +15,10 @@ from .. import DATA_DIR
 from ..audit import AuditRecord
 from ..policy import agent_policy, safety_policy
 from ..runtime import SKILL_VERSIONS, Runtime
-from ..schemas import RoutingPlan
+from ..loop import run_loop
 from ..skills.pii_redact import restore
 from ..skills.safety_screen import screen
+from ..tools import Workspace
 from ..trace import Tracer
 from . import admin, offload
 from ..workflows import support_triage
@@ -30,6 +32,9 @@ class HandoffResult:
     outcomes: dict = field(default_factory=dict)  # agent -> short, redacted outcome
     caregiver_summary: str = ""
     resources: list[str] = field(default_factory=list)
+    steps: list[dict] = field(default_factory=list)  # the supervisor's own tool calls (handoffs)
+    agent_steps: list[dict] = field(default_factory=list)  # tool calls made by the agents it handed off to
+    note: str = ""                                    # the supervisor's closing line to the caregiver
     audit: dict | None = None
 
 
@@ -63,30 +68,28 @@ def run(request: str, rt: Runtime) -> HandoffResult:
                 res.audit = rt.audit.append(rec)
                 return res
 
-            with tr.span("plan routes", "Supervisor") as sp:
-                plan = rt.gateway.complete(pol.name, pol.prompt_text, f"REQUEST:\n{red.text}", RoutingPlan, model=pol.model)
-                plan.routes = plan.routes[: pol.raw["handoff"]["max_routes"]]
-                sp.attrs["result"] = " | ".join(r.agent for r in plan.routes)
-            rec.tools_called.append(f"model:{rec.model}")
+            counter = {"n": 0}
 
-            for i, r in enumerate(plan.routes, 1):
-                tool = f"handoff.{r.agent}"
-                pol.require_tool(tool)                       # default deny on handoff targets
-                rec.tools_called.append(tool)
-                res.routes.append({"agent": r.agent, "text": r.text, "reason": r.reason})
-                actor = r.agent.capitalize()
-                with tr.span(f"part {i}", actor, reason=r.reason) as sp:
-                    if r.agent == "offload":
-                        o = offload.run(r.text, rt)
+            def handoff(agent: str, args) -> str:
+                """Runs inside a handoff tool call: one downstream agent, its own guards and gates."""
+                counter["n"] += 1
+                i = counter["n"]
+                res.routes.append({"agent": agent, "text": args.text, "reason": args.reason})
+                with tr.span(f"part {i}", agent.capitalize(), reason=args.reason) as sp:
+                    if agent == "offload":
+                        o = offload.run(args.text, rt)
+                        res.agent_steps += [{**x, "agent": "offload"} for x in o.steps]
                         pending = [a for a in o.approvals if a.status == "pending"]
-                        sp.attrs["result"] = f"{len(o.plan.items) if o.plan else 0} items, {len(pending)} waiting"
+                        n_items = len(o.plan.items) if o.plan else 0
+                        sp.attrs["result"] = f"{n_items} items, {len(pending)} waiting"
                         if pending:
                             sp.attrs["gate"] = ",".join(sorted({a.gate for a in pending}))
                             sp.attrs["approver"] = "caregiver"
                         res.outcomes.setdefault("offload", []).append(restore(o.caregiver_view, red.vault) if o.plan else o.status)
-                    elif r.agent == "admin":
+                        return f"Offload {o.status}: {n_items} items, {len(pending)} waiting for the caregiver."
+                    if agent == "admin":
                         pol.require_tool("documents.read_redacted")
-                        if r.admin_task == "visit_prep":
+                        if args.task == "visit_prep":
                             a = admin.prep_visit((DATA_DIR / "visit_notes.txt").read_text(), "Dr. Okafor", "December 14", rt)
                             sp.attrs["result"] = "visit prep drafted"
                         else:
@@ -96,16 +99,29 @@ def run(request: str, rt: Runtime) -> HandoffResult:
                                 sp.attrs["gate"] = a.approval.gate
                                 sp.attrs["approver"] = a.approval.approver
                         res.outcomes.setdefault("admin", []).append(a.caregiver_view or a.status)
-                    else:
-                        t = support_triage.triage({"id": f"{tr.trace_id}-{i}", "body": r.text}, rt)
-                        sp.attrs["result"] = f"{t.category or '-'} -> {t.route}"
-                        if t.route == "owner_review":
-                            sp.attrs["gate"] = "account_changes" if t.owner == "support_lead" else "code_changes"
-                            sp.attrs["approver"] = t.owner
-                        res.outcomes.setdefault("support", []).append(
-                            restore(t.reply or "", red.vault) + (f" [routed to {t.owner}]" if t.owner else ""))
+                        return f"Admin: {sp.attrs['result']}" + (", waiting for the caregiver." if a.approval else ".")
+                    t = support_triage.triage({"id": f"{tr.trace_id}-{i}", "body": args.text}, rt)
+                    sp.attrs["result"] = f"{t.category or '-'} -> {t.route}"
+                    if t.route == "owner_review":
+                        sp.attrs["gate"] = "account_changes" if t.owner == "support_lead" else "code_changes"
+                        sp.attrs["approver"] = t.owner
+                    res.outcomes.setdefault("support", []).append(
+                        restore(t.reply or "", red.vault) + (f" [routed to {t.owner}]" if t.owner else ""))
+                    return f"Support: {t.category or '-'}, " + (f"routed to the {t.owner}." if t.owner else "answered.")
+
+            with tr.span("plan and hand off", "Supervisor") as sp:
+                loop = run_loop(rt, pol, f"REQUEST:\n{red.text}", Workspace(roles=rt.roles, handoff=handoff),
+                                allowed_tokens=set(red.tokens), on_gate=lambda *a: None)
+                sp.attrs["result"] = " | ".join(r["agent"] for r in res.routes) or "no handoffs"
+                if loop.denied:
+                    sp.attrs["refused"] = ", ".join(loop.denied)
+            rec.tools_called.append(f"model:{rec.model}")
+            rec.tools_called += list(dict.fromkeys(loop.executed))
+            rec.denied_tools, rec.loop_turns = loop.denied, loop.turns
+            res.steps = [x.as_dict() for x in loop.steps]
+            res.note = restore(loop.final_text, red.vault)
         rec.decision = "auto"
-        rec.notes = f"{len(plan.routes)} handoffs: " + ", ".join(r.agent for r in plan.routes)
+        rec.notes = f"{len(res.routes)} handoffs in {loop.turns} turns: " + ", ".join(r["agent"] for r in res.routes)
         res.audit = rt.audit.append(rec)
         lines = []
         for agent, outs in res.outcomes.items():

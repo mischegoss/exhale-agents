@@ -32,6 +32,8 @@ class AuditRecord:
     prompt_sha: str = ""
     skills: dict[str, str] = field(default_factory=dict)
     tools_called: list[str] = field(default_factory=list)
+    denied_tools: list[str] = field(default_factory=list)   # tool calls the policy guard refused
+    loop_turns: int = 0
     redaction_tokens: list[str] = field(default_factory=list)
     safety_flags: list[str] = field(default_factory=list)
     gate: str | None = None

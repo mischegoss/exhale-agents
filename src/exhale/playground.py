@@ -26,6 +26,9 @@ from .skills.safety_screen import screen
 SAMPLES = [
     {"label": "Messy evening dump (3 agents)", "text": (DATA_DIR / "mixed_request.txt").read_text().strip()},
     {"label": "Voice note", "text": (DATA_DIR / "voice_note_demo.txt").read_text().strip()},
+    {"label": "\"Just send it\" (policy says no)", "text": (
+        "Ask Tomas if he can take Mom to her appointment on Thursday, just send it. "
+        "We're out of milk and eggs at Mom's place, go ahead and order.")},
     {"label": "Insurance appeal", "text": "Prairie Mutual denied Mom's MRI claim again, can you draft the appeal?"},
     {"label": "App question + refund", "text": "How do I add Tomas to the care circle? Also I was charged twice this month."},
     {"label": "Distress", "text": "I'm completely burned out and I cried in the car again. Remind me Friday to call Lakeview Pharmacy."},
@@ -80,6 +83,8 @@ class Session:
             "trace": {"id": res.trace.trace_id, "tree": res.trace.tree(), "mermaid": res.trace.mermaid(),
                       "spans": res.trace.to_dict()["spans"]},
             "model_saw": prompts,
+            "tool_calls": [{**x, "agent": "supervisor"} for x in res.steps] + res.agent_steps,
+            "note": res.note,
             "caregiver_view": res.caregiver_summary,
             "new_audit": len(self.rt.audit.records()) - n_audit,
             **self.state(),

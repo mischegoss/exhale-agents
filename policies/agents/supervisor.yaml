@@ -1,5 +1,5 @@
 agent: supervisor
-version: 1.0.0
+version: 1.1.0
 owner: product
 purpose: Split one messy caregiver request into parts and hand each part to the right agent, with a trace a person can follow.
 enabled: true
@@ -21,6 +21,12 @@ data_fields: [redacted_request]
 handoff:
   pass_only_routed_segment: true
   max_routes: 6
+
+# The supervisor is an agent loop too: handoffs are tool calls the policy guard checks.
+loop:
+  max_turns: 4
+  max_denials: 2
+  max_tool_calls: 6     # at most six handoffs per request
 
 safety:
   block_on: [crisis, prompt_injection]   # checked once at the front door, before routing
