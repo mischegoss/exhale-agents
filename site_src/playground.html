@@ -474,7 +474,7 @@ async function appDecide(id, approve) {
 }
 
 
-// ---- Guided demo: six steps, about three minutes ------------------------
+// ---- Guided demo: seven steps, about three minutes ------------------------
 const sampleText = (label) => (state.samples.find(x => x.label.startsWith(label)) || {}).text;
 const showTab = (t) => document.querySelector(`nav.tabs button[data-tab="${t}"]`).click();
 const wait = (ms) => new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms));
