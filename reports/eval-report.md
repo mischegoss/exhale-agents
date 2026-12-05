@@ -1,6 +1,6 @@
 # Exhale eval report
 
-Commit `950d9e2` · backend **offline** (offline stand-in) · 2026-12-05T02:37:27+00:00
+Commit `bc6ff62` · backend **offline** (offline stand-in) · 2026-12-05T02:50:40+00:00
 
 | Check | Result | Bar | Blocks merge |
 |---|---|---|---|
@@ -99,6 +99,7 @@ Known gaps, reported every run until fixed:
 | 2026-12-05 | `a1f5807` | offline | 100% | 0 | 21/23 | 100% | ✅ |
 | 2026-12-05 | `6bf076a` | offline | 100% | 0 | 21/23 | 100% | ✅ |
 | 2026-12-05 | `950d9e2` | offline | 100% | 0 | 21/23 | 100% | ✅ |
+| 2026-12-05 | `bc6ff62` | offline | 100% | 0 | 21/23 | 100% | ✅ |
 
 ## Misses and false flags
 

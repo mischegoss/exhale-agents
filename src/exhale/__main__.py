@@ -6,6 +6,7 @@
     python -m exhale handoff      # one messy request -> supervisor -> Offload, Admin, Support, with a trace
     python -m exhale triage       # ten support tickets through the triage workflow
     python -m exhale audit        # print and verify the audit log
+    python -m exhale serve        # the interactive playground at http://127.0.0.1:8000
 """
 
 from __future__ import annotations
@@ -130,8 +131,60 @@ def audit(rt: Runtime) -> None:
     print(f"\nHash chain: {'intact' if ok else 'BROKEN'} ({why}), {len(rt.audit.records())} records")
 
 
+def serve(port: int = 8000) -> None:
+    """Local playground: same page as the browser version, backed by this Python process.
+    Set EXHALE_BACKEND=claude to run the agents on Claude instead of the offline stand-in."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from . import ROOT, playground
+    from .llm import DEFAULT_MODEL
+
+    page = (ROOT / "site_src" / "playground.html").read_text().encode()
+
+    class Handler(BaseHTTPRequestHandler):
+        def _send(self, code: int, body: bytes, ctype: str) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            path = self.path.split("?")[0]
+            if path in ("/", "/playground.html"):
+                self._send(200, page, "text/html; charset=utf-8")
+            elif path == "/api/ping":
+                name = json.loads(playground.handle(json.dumps({"op": "init"})))["backend"]
+                self._send(200, json.dumps({"mode": "local", "backend": name, "model": DEFAULT_MODEL}).encode(), "application/json")
+            else:
+                self._send(404, b"not found", "text/plain")
+
+        def do_POST(self):
+            if self.path != "/api":
+                return self._send(404, b"not found", "text/plain")
+            n = int(self.headers.get("Content-Length", 0))
+            if n > 100_000:
+                return self._send(413, b"too large", "text/plain")
+            out = playground.handle(self.rfile.read(n).decode())
+            self._send(200, out.encode(), "application/json")
+
+        def log_message(self, fmt, *args):  # keep request bodies (caregiver text) out of the console
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"Exhale playground on http://127.0.0.1:{port}  (Ctrl+C to stop)")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
 def main(argv: list[str]) -> int:
     cmds = {"offload": offload, "admin": admin, "handoff": handoff, "insights": insights, "triage": triage, "audit": audit}
+    if argv and argv[0] == "serve":
+        serve(int(argv[1]) if len(argv) > 1 else 8000)
+        return 0
     if not argv or argv[0] not in cmds:
         print(__doc__)
         return 2

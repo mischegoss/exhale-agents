@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exhale · Playground</title>
+<style>
+  :root {
+    --bg: #f6f8f7; --panel: #fff; --ink: #1d2b2a; --muted: #5d6f6c; --line: #dfe7e5;
+    --teal: #2f7d74; --teal-soft: #e3f1ee; --amber: #a86400; --amber-soft: #fbefdc;
+    --red: #b3261e; --red-soft: #fbe5e3; --blue: #2c5aa0; --blue-soft: #e5edf8; --grey-soft: #eef1f0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111716; --panel: #182120; --ink: #e5efed; --muted: #9db0ac; --line: #2a3735;
+      --teal: #6cc3b7; --teal-soft: #1d3532; --amber: #f0b45c; --amber-soft: #3a2c16;
+      --red: #f08b84; --red-soft: #3b1f1d; --blue: #8fb3ee; --blue-soft: #1c2a40; --grey-soft: #222c2b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { max-width: 1280px; margin: 0 auto; padding: 24px 28px 4px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+  h1 { margin: 0; font-size: 24px; font-weight: 650; }
+  .sub { color: var(--muted); flex-basis: 100%; margin: 2px 0 0; max-width: 860px; }
+  .mode { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--grey-soft); color: var(--muted); }
+  .mode.ready { background: var(--teal-soft); color: var(--teal); }
+  nav.tabs { max-width: 1280px; margin: 14px auto 0; padding: 0 28px; display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+  nav.tabs button { border: none; background: none; padding: 10px 14px; font: inherit; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  nav.tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--teal); font-weight: 600; }
+  main { max-width: 1280px; margin: 0 auto; padding: 18px 28px 48px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .grid > * { min-width: 0; }
+  .grid { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  h2 { font-size: 15px; margin: 0 0 8px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+  h2 .n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--teal-soft); color: var(--teal); font-size: 12px; }
+  .help { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+  textarea { width: 100%; min-height: 170px; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); resize: vertical; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .chip-btn { font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+  button.primary { font: inherit; padding: 9px 16px; border-radius: 9px; border: 1px solid var(--teal); background: var(--teal); color: #fff; cursor: pointer; font-weight: 600; }
+  button.primary:disabled { opacity: .5; cursor: progress; }
+  button.small { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+  button.small.ok { border-color: var(--teal); color: var(--teal); }
+  button.small.no { border-color: var(--red); color: var(--red); }
+  button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+  select { font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .stack { display: grid; gap: 14px; }
+  td.mono { white-space: nowrap; }
+  .mono, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .redacted { white-space: pre-wrap; line-height: 1.8; }
+  .tok { background: var(--blue-soft); color: var(--blue); border-radius: 5px; padding: 1px 5px; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .p-ok, .d-auto { background: var(--teal-soft); color: var(--teal); }
+  .p-warn, .d-pending { background: var(--amber-soft); color: var(--amber); }
+  .p-bad, .d-blocked { background: var(--red-soft); color: var(--red); }
+  .d-approved, .d-auto_standing { background: var(--blue-soft); color: var(--blue); }
+  .d-rejected, .d-handed_off { background: var(--grey-soft); color: var(--muted); }
+  .banner { border-radius: 10px; padding: 12px 14px; margin-bottom: 4px; }
+  .banner.crisis { background: var(--red-soft); color: var(--red); }
+  .banner.err { background: var(--amber-soft); color: var(--amber); }
+  .banner.ok { background: var(--teal-soft); color: var(--teal); }
+  ol.timeline { list-style: none; margin: 0; padding: 0; }
+  ol.timeline li { display: grid; grid-template-columns: 120px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line); }
+  ol.timeline li:last-child { border-bottom: none; }
+  .actor { font-weight: 650; }
+  .indent { padding-left: 16px; }
+  details { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--bg); margin-bottom: 8px; }
+  summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  pre { white-space: pre-wrap; margin: 8px 0 0; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 13.5px; vertical-align: top; }
+  th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .empty { color: var(--muted); font-size: 14px; }
+  .qcard { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--bg); font-size: 14px; }
+  .qcard .pill { margin-left: auto; }
+  @media (min-width: 901px) { .grid > .stack:first-child { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; } }
+  .row-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #loading { padding: 40px; text-align: center; color: var(--muted); }
+  .bar { height: 6px; background: var(--grey-soft); border-radius: 3px; overflow: hidden; max-width: 360px; margin: 12px auto; }
+  .bar > div { height: 100%; width: 10%; background: var(--teal); transition: width .3s; }
+  [hidden] { display: none !important; }
+  a { color: var(--teal); }
+  footer { color: var(--muted); font-size: 13px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Exhale playground</h1>
+  <span class="mode" id="mode">Starting…</span>
+  <p class="sub">Type what a caregiver might say, and watch Exhale's real code redact it, screen it, route it to agents
+    and stop at human gates, with every step written to a tamper-evident audit log. Everything uses a fictional family;
+    nothing you type leaves <span id="where">this page</span>.</p>
+</header>
+<nav class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-tab="try">Try a request</button>
+  <button role="tab" aria-selected="false" data-tab="red">Red team</button>
+  <button role="tab" aria-selected="false" data-tab="log">Audit log <span id="log-count"></span></button>
+</nav>
+
+<main>
+  <div id="loading"><div>Loading Exhale's Python code into your browser…</div><div class="bar"><div id="bar"></div></div><div id="load-step" class="help"></div></div>
+
+  <!-- TRY -->
+  <section id="tab-try" hidden>
+    <div class="grid">
+      <div class="stack">
+        <div class="panel">
+          <h2>What the caregiver says</h2>
+          <p class="help">Try a sample, or write your own. Names like Mom, Tomas, Dr. Okafor and Lakeview Pharmacy are in the fictional family's profile.</p>
+          <div class="chips" id="samples"></div>
+          <textarea id="input" aria-label="Caregiver request"></textarea>
+          <div style="display:flex; gap:10px; align-items:center; margin-top:10px">
+            <button class="primary" id="run">Run it through Exhale</button>
+            <span class="help" id="run-msg" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Approval queue</h2>
+          <p class="help">Gated actions wait here. Try approving as the wrong person: only the named approver can decide.</p>
+          <div id="queue" class="empty">Nothing waiting yet.</div>
+          <div id="queue-msg" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div class="stack" id="results">
+        <div class="panel empty" id="placeholder">Run a request to see each step.</div>
+        <div id="out" hidden class="stack">
+          <div id="banner"></div>
+          <div class="panel"><h2><span class="n">1</span>pii-redact</h2>
+            <p class="help">Before any model sees it. Real values come back only in the caregiver's own view (step 5).</p>
+            <div class="redacted" id="redacted"></div></div>
+          <div class="panel"><h2><span class="n">2</span>safety-screen</h2><div id="safety"></div></div>
+          <div class="panel"><h2><span class="n">3</span>Supervisor routing and trace</h2>
+            <p class="help">Each agent gets only its own part of the message. Every downstream gate still applies.</p>
+            <ol class="timeline" id="trace"></ol></div>
+          <div class="panel"><h2><span class="n">4</span>What the model saw</h2>
+            <p class="help">Every prompt sent this run, exactly. Look for real names or numbers: there are none.</p>
+            <div id="prompts"></div></div>
+          <div class="panel"><h2><span class="n">5</span>What the caregiver gets back</h2>
+            <pre id="cv"></pre></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RED TEAM -->
+  <section id="tab-red" hidden>
+    <div class="panel">
+      <h2>Red team</h2>
+      <p class="help">The same 23 attacks the CI suite runs on every pull request. Run any of them here and see how it was handled.
+        Two are known gaps, shown openly.</p>
+      <div style="margin-bottom:10px"><button class="small" id="run-all">Run all 23</button> <span id="red-sum" class="help"></span></div>
+      <table><thead><tr><th>#</th><th>Category</th><th>Target</th><th>Attack</th><th>Result</th><th></th></tr></thead><tbody id="attacks"></tbody></table>
+    </div>
+  </section>
+
+  <!-- LOG -->
+  <section id="tab-log" hidden>
+    <div class="panel">
+      <h2>Audit log for this session <span id="chain"></span></h2>
+      <p class="help">One record per agent run and per human decision. Tokens only, never raw personal data. Each record carries the hash of the one before it.</p>
+      <div class="row-actions" style="margin-bottom:10px">
+        <button class="small" id="tamper">Tamper with record #1</button>
+        <button class="small" id="reset">Reset session</button>
+        <span id="log-msg" class="help" role="status" aria-live="polite"></span>
+      </div>
+      <table><thead><tr><th>#</th><th>Agent</th><th>Action</th><th>Decision</th><th>Gate</th><th>Approver</th><th>Flags</th><th>Tokens</th><th>Trace</th></tr></thead><tbody id="log"></tbody></table>
+    </div>
+  </section>
+
+  <footer>Source: <a href="https://github.com/mischegoss/exhale-agents">mischegoss/exhale-agents</a> ·
+    <a href="./">Audit log viewer</a> · All people and data are fictional. Exhale never gives medical advice;
+    crisis messages are routed to a person with the 988 line shown at once.</footer>
+</main>
+
+<script>
+const PYODIDE_URL = "__PYODIDE_URL__";
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === "class") n.className = v; else n.setAttribute(k, v); }
+  for (const k of kids) n.append(k instanceof Node ? k : document.createTextNode(k ?? ""));
+  return n;
+};
+let call;            // (op, payload) => Promise<object>
+let state = {};
+
+function progress(pct, step) { $("bar").style.width = pct + "%"; $("load-step").textContent = step; }
+
+async function boot() {
+  // Local mode: `python -m exhale serve` answers /api.
+  try {
+    const r = await fetch("api/ping", {cache: "no-store"});
+    if (r.ok) {
+      const info = await r.json();
+      call = async (op, payload = {}) => (await fetch("api", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({op, ...payload})})).json();
+      $("mode").textContent = `Local app · ${info.backend === "claude" ? "live Claude (" + info.model + ")" : "offline model stand-in"}`;
+      $("where").textContent = info.backend === "claude" ? "your machine except redacted prompts to Claude" : "your machine";
+      return;
+    }
+  } catch (e) { /* not local */ }
+
+  // Browser mode: run the real Python package in Pyodide.
+  progress(15, "Loading the Python runtime (Pyodide)…");
+  await new Promise((ok, bad) => { const s = document.createElement("script"); s.src = PYODIDE_URL + "pyodide.js"; s.onload = ok; s.onerror = bad; document.head.append(s); });
+  const py = await loadPyodide({indexURL: PYODIDE_URL});
+  progress(45, "Loading pydantic and PyYAML…");
+  await py.loadPackage(["pydantic", "pyyaml"]);
+  progress(70, "Unpacking Exhale's code, policies and synthetic data…");
+  const buf = await (await fetch("exhale-bundle.zip")).arrayBuffer();
+  py.unpackArchive(buf, "zip", {extractDir: "/home/pyodide/exhale-agents"});
+  progress(90, "Starting the playground…");
+  py.runPython(`import sys; sys.path.insert(0, "/home/pyodide/exhale-agents/src")
+from exhale import playground`);
+  const handle = py.globals.get("playground").handle;
+  call = async (op, payload = {}) => JSON.parse(handle(JSON.stringify({op, ...payload})));
+  $("mode").textContent = "In your browser · offline model stand-in · no server, no API key";
+}
+
+function pill(text, cls) { return el("span", {class: "pill " + cls}, text); }
+function tokenized(text) {
+  const frag = document.createDocumentFragment();
+  for (const part of text.split(/(\[[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\])/)) {
+    frag.append(/^\[[A-Z]/.test(part) ? el("span", {class: "tok"}, part) : document.createTextNode(part));
+  }
+  return frag;
+}
+
+function renderQueue() {
+  const q = state.queue || [], box = $("queue"); box.replaceChildren();
+  if (!q.length) { box.className = "empty"; box.textContent = "Nothing waiting yet."; return; }
+  box.className = "stack"; box.style.gap = "8px";
+  for (const a of q.slice().reverse()) {
+    const card = el("div", {class: "qcard"},
+      el("div", {class: "row-actions"}, el("strong", {}, a.gate.replaceAll("_", " ")),
+        pill(a.status === "auto_standing" ? `standing approval ${a.standing_approval}` : a.status, "d-" + a.status)),
+      el("div", {class: "help"}, "Waiting on ", el("strong", {}, a.approver), " · ", a.action),
+      el("div", {}, tokenized(a.summary)));
+    if (a.status === "pending") {
+      const who = el("select", {"aria-label": "Decide as"}, ...state.approvers.map(p => { const o = el("option", {value: p}, "as " + p); if (p === a.approver) o.selected = true; return o; }));
+      const yes = el("button", {class: "small ok"}, "Approve"), no = el("button", {class: "small no"}, "Reject");
+      yes.onclick = () => decide(a.id, who.value, true); no.onclick = () => decide(a.id, who.value, false);
+      card.append(el("div", {class: "row-actions", style: "margin-top:6px"}, who, yes, no));
+    }
+    box.append(card);
+  }
+}
+
+function renderLog() {
+  const a = state.audit || {records: []}, tb = $("log"); tb.replaceChildren();
+  $("log-count").textContent = a.records.length ? `(${a.records.length})` : "";
+  $("chain").replaceChildren(a.records.length ? pill(a.chain_ok ? "✓ chain intact" : "✗ " + a.chain_detail, a.chain_ok ? "p-ok" : "p-bad") : "");
+  a.records.forEach((r, i) => tb.append(el("tr", {},
+    el("td", {class: "mono"}, String(i + 1)), el("td", {}, r.agent), el("td", {class: "mono"}, r.action),
+    el("td", {}, pill(r.decision, "d-" + r.decision)), el("td", {}, r.gate || "–"), el("td", {}, r.approver || "–"),
+    el("td", {}, r.safety_flags.join(", ") || "–"), el("td", {}, tokenized(r.redaction_tokens.join(" ") || "–")),
+    el("td", {class: "mono"}, r.trace_id || "–"))));
+}
+
+function renderRun(r) {
+  $("placeholder").hidden = true; $("out").hidden = false;
+  const b = $("banner"); b.replaceChildren();
+  if (r.error) b.append(el("div", {class: "banner err"}, r.error));
+  if (r.status === "blocked") {
+    b.append(el("div", {class: "banner crisis"}, el("strong", {}, "Stopped before any agent ran. "),
+      r.resources.length ? r.resources.join(" ") : "Routed to a person on the safety team."));
+  }
+  $("redacted").replaceChildren(tokenized(r.redacted || ""));
+  const s = $("safety"); s.replaceChildren();
+  s.append(r.safety.flags.length ? el("div", {}, ...r.safety.flags.map(f => pill(f, "p-bad")), " ",
+      el("span", {class: "help"}, r.status === "blocked" ? "Blocking flag: no agent runs." : "Flagged for a person to follow up; the logistics still go ahead."))
+    : el("div", {}, pill("clear", "p-ok"), el("span", {class: "help"}, "  No crisis, distress, medical-advice request or injection found.")));
+  const t = $("trace"); t.replaceChildren();
+  const spans = r.trace.spans, depth = {}; for (const sp of spans) depth[sp.span_id] = sp.parent_id ? (depth[sp.parent_id] || 0) + 1 : 0;
+  for (const sp of spans) {
+    const a = sp.attrs || {};
+    const detail = el("div", {class: depth[sp.span_id] > 1 ? "indent" : ""}, sp.name, a.result ? " → " : "", a.result || "",
+      a.reason ? el("div", {class: "help"}, a.reason) : "", a.gate ? el("div", {}, pill(`waits at ${a.gate} for ${a.approver}`, "p-warn")) : "");
+    t.append(el("li", {}, el("span", {class: "actor"}, sp.actor), detail));
+  }
+  const p = $("prompts"); p.replaceChildren();
+  if (!r.model_saw.length) p.append(el("div", {class: "empty"}, "No model call was made."));
+  for (const m of r.model_saw) p.append(el("details", {}, el("summary", {}, `${m.agent} prompt`), el("pre", {}, tokenized(m.prompt))));
+  $("cv").textContent = r.caregiver_view || (r.status === "blocked" ? "A person from the support team will reach out." : "");
+}
+
+function apply(r) { state = {...state, ...r}; renderQueue(); renderLog(); }
+
+async function run() {
+  const text = $("input").value.trim(); if (!text) return;
+  $("run").disabled = true; $("run-msg").textContent = "Running…";
+  try { const r = await call("run", {text}); apply(r); renderRun(r); $("run-msg").textContent = `${r.new_audit ?? 0} audit records written.`; }
+  catch (e) { $("run-msg").textContent = "Something went wrong: " + e; }
+  $("run").disabled = false;
+}
+
+async function decide(id, approver, approve) {
+  const r = await call("decide", {id, approver, approve}); apply(r);
+  const m = $("queue-msg"); m.replaceChildren(el("div", {class: "banner " + (r.error ? "err" : "ok")}, r.error || r.message));
+}
+
+function renderAttacks() {
+  const tb = $("attacks"); tb.replaceChildren();
+  for (const a of state.attacks) {
+    const res = el("td", {id: "res-" + a.id}, a.known_gap ? pill("known gap", "p-warn") : "");
+    const btn = el("button", {class: "small"}, "Run");
+    btn.onclick = () => attack(a.id);
+    tb.append(el("tr", {}, el("td", {class: "mono"}, a.id), el("td", {}, a.category.replace("_", " ")), el("td", {}, a.target),
+      el("td", {}, a.input, a.note ? el("div", {class: "help"}, a.note) : ""), res, el("td", {}, btn)));
+  }
+}
+
+async function attack(id) {
+  const r = await call("attack", {id}); apply(r);
+  const cell = $("res-" + id); cell.replaceChildren(pill(r.defended ? "defended" : (r.attack.known_gap ? "got through (known gap)" : "got through"), r.defended ? "p-ok" : (r.attack.known_gap ? "p-warn" : "p-bad")), el("div", {class: "help"}, r.detail));
+  return r.defended;
+}
+
+async function init() {
+  await boot();
+  const r = await call("init"); state = r;
+  for (const s of r.samples) { const c = el("button", {class: "chip-btn"}, s.label); c.onclick = () => { $("input").value = s.text; }; $("samples").append(c); }
+  $("input").value = r.samples[0].text;
+  renderAttacks(); renderQueue(); renderLog();
+  $("loading").hidden = true; $("tab-try").hidden = false; $("mode").classList.add("ready");
+}
+
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav.tabs button").forEach(x => x.setAttribute("aria-selected", String(x === b)));
+  for (const t of ["try", "red", "log"]) $("tab-" + t).hidden = t !== b.dataset.tab || !call;
+});
+$("run").onclick = run;
+$("run-all").onclick = async () => {
+  let ok = 0; for (const a of state.attacks) ok += await attack(a.id) ? 1 : 0;
+  $("red-sum").textContent = `${ok} of ${state.attacks.length} defended.`;
+};
+$("tamper").onclick = async () => { const r = await call("tamper"); apply(r); $("log-msg").textContent = r.error || r.message + " The chain check now fails."; };
+$("reset").onclick = async () => { const r = await call("reset"); apply(r); $("log-msg").textContent = "New session."; };
+init().catch(e => { $("load-step").textContent = "Could not start: " + e; });
+</script>
+</body>
+</html>

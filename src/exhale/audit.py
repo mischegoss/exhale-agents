@@ -88,9 +88,9 @@ class AuditLog:
         for i, r in enumerate(self.records()):
             body = {k: v for k, v in r.items() if k not in ("prev_hash", "hash")}
             if r["prev_hash"] != prev:
-                return False, f"chain broken at record {i}"
+                return False, f"chain broken at record #{i + 1}"
             expect = hashlib.sha256((prev + json.dumps(body, sort_keys=True)).encode()).hexdigest()
             if expect != r["hash"]:
-                return False, f"record {i} was modified"
+                return False, f"record #{i + 1} was modified"
             prev = r["hash"]
         return True, "ok"
