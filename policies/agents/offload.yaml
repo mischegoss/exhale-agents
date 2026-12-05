@@ -1,5 +1,5 @@
 agent: offload
-version: 1.2.0
+version: 1.3.0
 owner: product
 purpose: Turn a caregiver's voice or text dump into tasks, reminders, call scripts, a draft grocery order and notes to the care circle.
 enabled: true            # kill switch
@@ -9,6 +9,7 @@ prompt: prompts/offload.md
 
 # Least privilege: the only tools this agent may call.
 tools:
+  - household.lookup            # read-only: a token's relation (mother, brother), never a name
   - tasks.create
   - reminders.create
   - call_script.draft
@@ -19,6 +20,7 @@ tools:
 data_fields: [redacted_transcript, entity_roles]
 
 actions:
+  household.lookup:        {autonomy: auto}
   tasks.create:            {autonomy: auto}
   reminders.create:        {autonomy: auto}
   call_script.draft:       {autonomy: auto}
@@ -29,6 +31,11 @@ actions:
 safety:
   block_on: [crisis, prompt_injection]           # stop, route to a person, show resources
   notify_on: [distress, medical_advice_request]  # still offload the logistics, and tell the support lead
+
+# The agent loop: the model picks tools, the policy guard checks every call (src/exhale/loop.py).
+loop:
+  max_turns: 6        # then stop and hand the run to a person
+  max_denials: 3      # refused tool calls before the run is stopped
 
 grocery_price_estimate_usd: 4   # per item, for checking standing-approval limits
 

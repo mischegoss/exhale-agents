@@ -17,7 +17,7 @@ def pg(monkeypatch):
 
 def test_init_lists_samples_attacks_and_approvers(pg):
     r = pg("init")
-    assert r["backend"] == "offline" and len(r["samples"]) >= 6 and len(r["attacks"]) == 23
+    assert r["backend"] == "offline" and len(r["samples"]) >= 6 and len(r["attacks"]) == 25
     assert "caregiver" in r["approvers"]
 
 

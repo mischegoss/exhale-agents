@@ -37,6 +37,24 @@ def known_values(family_path: Path) -> list[str]:
     return vals
 
 
+def role_relations(family_path: Path) -> dict[str, str]:
+    """token -> relation ("[SIBLING_1]" -> "brother"). Safe to show a model: no names or numbers."""
+    data = yaml.safe_load(family_path.read_text())
+    out: dict[str, str] = {}
+
+    def walk(x, key=""):
+        if isinstance(x, dict):
+            if "token" in x:
+                out[f"[{x['token']}]"] = x.get("relation") or key or x["token"].split("_")[0].lower()
+            for k, v in x.items():
+                walk(v, k)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v, key)
+    walk(data)
+    return out
+
+
 @dataclass
 class Runtime:
     backend: Backend = field(default_factory=default_backend)
@@ -49,6 +67,7 @@ class Runtime:
         self.gateway = ModelGateway(self.backend, known_values=self.known_values)
         self.audit = AuditLog(self.audit_path, known_values=self.known_values)
         self.queue = ApprovalQueue()
+        self.roles = role_relations(self.family_path)
 
     def model_label(self, model: str) -> str:
         """What actually answered: the policy's model on the live backend, else the stand-in."""
