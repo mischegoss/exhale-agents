@@ -137,6 +137,28 @@ class Session:
 _SESSION: Session | None = None
 
 
+def configure(req: dict, transport=None) -> dict:
+    """Switch the browser playground between the offline stand-in and Claude with the visitor's key.
+    The key is handed to the backend and never returned, logged or stored. Starts a fresh session."""
+    global _SESSION
+    import sys
+    from .browser_backend import BackendError, BrowserClaudeBackend
+    from .llm import OfflineBackend
+
+    if req.get("backend") == "claude":
+        if sys.platform != "emscripten" and transport is None:
+            return {"error": "Your own key works in the browser playground. Locally, set EXHALE_BACKEND=claude.",
+                    **(_SESSION.state() if _SESSION else {})}
+        try:
+            backend = BrowserClaudeBackend(req.get("api_key", ""), transport=transport)
+        except BackendError as e:
+            return {"error": str(e), **(_SESSION.state() if _SESSION else {})}
+        _SESSION = Session(backend)
+        return {"message": "Using Claude with your key. New session started.", **_SESSION.state()}
+    _SESSION = Session(OfflineBackend())
+    return {"message": "Using the offline stand-in. Your key has been forgotten.", **_SESSION.state()}
+
+
 def handle(request_json: str) -> str:
     """Single entry point. Takes and returns JSON strings (easy to call from JS)."""
     global _SESSION
@@ -159,6 +181,8 @@ def handle(request_json: str) -> str:
         out = s.tamper()
     elif op == "reset":
         out = s.reset()
+    elif op == "configure":
+        out = configure(req)
     else:
         out = {"error": f"unknown op {op!r}"}
     return json.dumps(out, default=lambda o: asdict(o) if hasattr(o, "__dataclass_fields__") else str(o))

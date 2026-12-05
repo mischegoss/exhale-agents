@@ -60,5 +60,6 @@ def test_site_build_bundles_only_what_the_playground_needs(tmp_path):
     names = zipfile.ZipFile(tmp_path / "exhale-bundle.zip").namelist()
     assert "src/exhale/playground.py" in names and "policies/agents/offload.yaml" in names
     assert not any(n.startswith(("tests/", "reports/", "scripts/")) for n in names)
-    page = (tmp_path / "playground.html").read_text()
-    assert "__PYODIDE_URL__" not in page and "cdn.jsdelivr.net/pyodide/v" in page
+    worker = (tmp_path / "playground-worker.js").read_text()
+    assert "__PYODIDE_URL__" not in worker and "cdn.jsdelivr.net/pyodide/v" in worker
+    assert 'new Worker("playground-worker.js")' in (tmp_path / "playground.html").read_text()
