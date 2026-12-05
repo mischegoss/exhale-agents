@@ -1,4 +1,4 @@
-name: Publish audit log viewer
+name: Publish site (audit log viewer, playground, scorecard)
 
 on:
   push:
@@ -22,6 +22,8 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install -e ".[dev]"
+      - name: "Run the eval suite (offline) so the scorecard shows this commit"
+        run: python evals/run_all.py
       - name: "Build the site: audit log viewer, playground and its code bundle (fails if the chain breaks or PII appears)"
         run: python scripts/build_site.py
       - uses: actions/configure-pages@v5
