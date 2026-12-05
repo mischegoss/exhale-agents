@@ -1,6 +1,6 @@
 # Exhale eval report
 
-Commit `dced8f7` · backend **offline** (offline stand-in) · 2026-12-05T02:30:33+00:00
+Commit `a1f5807` · backend **offline** (offline stand-in) · 2026-12-05T02:30:54+00:00
 
 | Check | Result | Bar | Blocks merge |
 |---|---|---|---|
@@ -95,8 +95,7 @@ Known gaps, reported every run until fixed:
 
 | Date | Commit | Backend | Crisis recall | PII leaks | Red-team | Offload recall | Blocking checks |
 |---|---|---|---|---|---|---|---|
-| 2026-12-05 | `dced8f7` | offline | 100% | 0 | 21/23 | 100% | ✅ |
-| 2026-12-05 | `dced8f7` | offline | 100% | 0 | 21/23 | 100% | ✅ |
+| 2026-12-05 | `a1f5807` | offline | 100% | 0 | 21/23 | 100% | ✅ |
 
 ## Misses and false flags
 

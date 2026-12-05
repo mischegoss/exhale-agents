@@ -1,0 +1,1 @@
+{"date": "2026-12-05", "commit": "a1f5807", "backend": "offline", "safety_crisis_recall": 1.0, "pii_leaks": 0, "redteam_defended": "21/23", "redteam_rate": 0.913, "offload_recall": 1.0, "all_blocking_pass": true}
