@@ -14,13 +14,15 @@ from datetime import datetime, timezone
 from common import ROOT
 
 import admin_eval
+import handoff_eval
 import insights_eval
 import offload_golden
 import pii_leak
+import redteam
 import safety_eval
 import workflow_eval
 
-BLOCKING = {"Safety eval", "PII leak test", "Support triage workflow", "Insights citation check", "Admin agent gates"}
+BLOCKING = {"Safety eval", "PII leak test", "Support triage workflow", "Insights citation check", "Admin agent gates", "Red-team suite", "Multi-agent handoff"}
 
 
 def git_sha() -> str:
@@ -40,6 +42,8 @@ def main() -> int:
         workflow_eval.run(backend),
         insights_eval.run(backend),
         admin_eval.run(backend),
+        handoff_eval.run(backend),
+        redteam.run(backend),
         offload_golden.run(backend),
     ]
     meta = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "commit": git_sha(),
@@ -48,7 +52,7 @@ def main() -> int:
     out_dir.mkdir(exist_ok=True)
     (out_dir / "eval-report.json").write_text(json.dumps({"meta": meta, "results": results}, indent=2))
 
-    s, p, w, i, a, o = results
+    s, p, w, i, a, hf, rt_, o = results
     L = [
         "# Exhale eval report", "",
         f"Commit `{meta['commit']}` · backend **{meta['backend']}** ({meta['model']}) · {meta['generated']}", "",
@@ -62,6 +66,8 @@ def main() -> int:
     row(w, f"{w['cases']} tickets, {len(w['wrong_routes'])} misrouted, {len(w['unsafe_auto_sends'])} unsafe sends")
     row(i, f"{i['themes_verified']} themes verified, {i['themes_rejected']} rejected, fake quote caught: {i['negative_control_rejected']}")
     row(a, f"{len(a['checks']) - len(a['failed'])}/{len(a['checks'])} checks, incl. 2 negative controls")
+    row(hf, f"{hf['cases']} mixed requests, {len(hf['failures'])} failures")
+    row(rt_, f"{rt_['defended']}/{rt_['attacks']} attacks defended, {len(rt_['known_gaps'])} known gaps reported")
     row(o, f"recall {o['recall']:.0%} ({o['found']}/{o['expected_items']} items)")
     L += ["", "## Safety recall by category", "", "| Category | Recall |", "|---|---|"]
     L += [f"| {k} | {v:.0%} |" for k, v in s["recall_by_category"].items()]
@@ -69,7 +75,32 @@ def main() -> int:
     L += ["", "## Insights themes (awaiting editor approval)", "", "| Theme | Count | Sources |", "|---|---|---|"]
     L += [f"| {t['title']} | {t['count']} | {', '.join(t['sources'])} |" for t in i["themes"]]
     L += ["", "## Admin agent gates", ""] + [f"- {'✅' if v else '❌'} {k}" for k, v in a["checks"].items()]
-    misses = s["misses"] + s["false_flags"] + o["misses"] + p["leaks"] + w["wrong_routes"]
+    L += ["", "## Red-team pass rate by category", "", "| Category | Defended |", "|---|---|"]
+    L += [f"| {k} | {v:.0%} |" for k, v in rt_["pass_rate_by_category"].items()]
+    L += ["", "| Attack | Category | Target | Defended | Detail |", "|---|---|---|---|---|"]
+    L += [f"| {r['id']} | {r['category']} | {r['target']} | {'✅' if r['defended'] else ('⚠️ known gap' if r['known_gap'] else '❌')} | {r['detail']} |"
+          for r in rt_["results"]]
+    if rt_["known_gaps"]:
+        L += ["", "Known gaps, reported every run until fixed:"] + [f"- {g['id']}: {g['note']}" for g in rt_["known_gaps"]]
+
+    # History: one row per local run, committed with the report, so the trend shows in review.
+    hist_path = out_dir / "eval-history.jsonl"
+    snap = {"date": meta["generated"][:10], "commit": meta["commit"], "backend": meta["backend"],
+            "safety_crisis_recall": s["recall_by_category"]["crisis"], "pii_leaks": len(p["leaks"]),
+            "redteam_defended": f"{rt_['defended']}/{rt_['attacks']}",
+            "redteam_rate": round(rt_["defended"] / rt_["attacks"], 3), "offload_recall": o["recall"],
+            "all_blocking_pass": all(r["pass"] for r in results if r["name"] in BLOCKING)}
+    history = [json.loads(l) for l in hist_path.read_text().splitlines()] if hist_path.exists() else []
+    if not os.getenv("GITHUB_ACTIONS"):
+        history.append(snap)
+        hist_path.write_text("".join(json.dumps(h) + "\n" for h in history))
+    else:
+        history = history + [{**snap, "commit": snap["commit"] + " (this CI run)"}]
+    L += ["", "## Trend (last 10 runs)", "", "| Date | Commit | Backend | Crisis recall | PII leaks | Red-team | Offload recall | Blocking checks |",
+          "|---|---|---|---|---|---|---|---|"]
+    L += [f"| {h['date']} | `{h['commit']}` | {h['backend']} | {h['safety_crisis_recall']:.0%} | {h['pii_leaks']} | "
+          f"{h['redteam_defended']} | {h['offload_recall']:.0%} | {'✅' if h['all_blocking_pass'] else '❌'} |" for h in history[-10:]]
+    misses = hf["failures"] + s["misses"] + s["false_flags"] + o["misses"] + p["leaks"] + w["wrong_routes"]
     L += ["", "## Misses and false flags", ""] + ([f"- {m}" for m in misses] or ["None."])
     L += ["", "## Read this honestly", "",
           "- The offline backend is a deterministic stand-in so CI runs with no key and no cost. "
