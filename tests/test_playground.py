@@ -25,7 +25,8 @@ def test_run_returns_every_stage_without_raw_pii_outside_caregiver_view(pg):
     r = pg("init")
     out = pg("run", text=r["samples"][0]["text"])
     assert [x["agent"] for x in out["routes"]] == ["admin", "offload", "support", "support"]
-    reviewer_view = json.dumps({k: v for k, v in out.items() if k not in ("input", "caregiver_view")})
+    # "app" is the caregiver's own screen: like caregiver_view, the one place real values come back
+    reviewer_view = json.dumps({k: v for k, v in out.items() if k not in ("input", "caregiver_view", "app")})
     for raw in ("Prairie Mutual", "Tomas", "Lakeview", "Mom's"):
         assert raw not in reviewer_view
     assert "Lakeview Pharmacy" in out["caregiver_view"]
@@ -63,3 +64,18 @@ def test_site_build_bundles_only_what_the_playground_needs(tmp_path):
     worker = (tmp_path / "playground-worker.js").read_text()
     assert "__PYODIDE_URL__" not in worker and "cdn.jsdelivr.net/pyodide/v" in worker
     assert 'new Worker("playground-worker.js")' in (tmp_path / "playground.html").read_text()
+
+
+def test_caregiver_app_view(pg):
+    out = pg("run", text=pg("init")["samples"][0]["text"])
+    app = out["app"]
+    kinds = {i["kind"] for i in app["items"]}
+    assert {"document", "reminder", "family_note", "grocery_item", "answer"} <= kinds
+    assert any("Tomas" in i["text"] for i in app["items"])               # real names, for the caregiver only
+    note = next(i for i in app["items"] if i["kind"] == "family_note")
+    assert note["status"] == "waiting" and note["approval_id"]
+    assert any(a["id"] == note["approval_id"] for a in app["approvals"])
+    assert app["minutes"]["saved"] > 0
+    after = pg("decide", id=note["approval_id"], approver="caregiver", approve=True)
+    assert next(i for i in after["app"]["items"] if i["kind"] == "family_note")["status"] == "approved"
+    assert all(a["id"] != note["approval_id"] for a in after["app"]["approvals"])

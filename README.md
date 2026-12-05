@@ -35,6 +35,14 @@ given back* to the caregiver (minutes saved minus minutes spent reviewing).
 
 **Try it: [playground](https://mischegoss.github.io/exhale-agents/playground.html)** · **[audit log viewer](https://mischegoss.github.io/exhale-agents/)**
 
+The playground opens on the **caregiver app**: say something messy, and the phone-style screen
+fills with what Exhale handled (reminders, a draft cart, a note to your brother, an appeal letter),
+what needs you ("Yes, send this note" / "Not now"), and the time given back so far. Next to it,
+**Behind the scenes** replays the same run step by step: what was redacted, the safety screen,
+each handoff, each tool call and what the policy guard decided, each gate, and the audit records
+written. Real names appear only on the caregiver's screen; everything behind the scenes is tokens.
+The **engineer view** has every detail, including the exact prompts the model saw.
+
 The playground runs this repo's real Python code in your browser (via Pyodide, offline model
 stand-in, no server and no API key). Type what a caregiver might say and watch it get redacted,
 screened, routed by the supervisor, held at approval gates and written to the audit log. You can
@@ -286,7 +294,7 @@ to the job summary.
 Latest report: [`reports/eval-report.md`](reports/eval-report.md).
 
 ```bash
-pytest -q                       # 118 tests
+pytest -q                       # 119 tests
 python evals/run_all.py         # writes reports/eval-report.md, exits non-zero on a blocking failure
 ```
 
