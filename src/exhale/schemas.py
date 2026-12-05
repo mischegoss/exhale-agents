@@ -58,6 +58,18 @@ class AppealLetter(BaseModel):
     missing_facts: list[str] = Field(description="Every {{FILL}} the caregiver must complete before sending")
 
 
+# ---- Supervisor ------------------------------------------------------------
+class Route(BaseModel):
+    agent: Literal["offload", "admin", "support"]
+    text: str = Field(description="The part of the request this agent should handle, copied from the input")
+    reason: str
+    admin_task: Optional[Literal["appeal", "visit_prep"]] = None
+
+
+class RoutingPlan(BaseModel):
+    routes: list[Route]
+
+
 # ---- Support -------------------------------------------------------------
 class SupportDraft(BaseModel):
     category: Literal["how_to", "settings", "billing_refund", "account_deletion", "bug", "other"]
