@@ -1,0 +1,26 @@
+# Every human gate in Exhale. A gated action is written to the approval queue and
+# nothing happens until the named approver decides. Decisions are audited.
+gates:
+  safety:
+    triggered_by: Health questions, distress or crisis language, in or out
+    approver: support_lead
+    sla_minutes: 15
+    show_crisis_resources_immediately: true
+  outbound_documents:
+    triggered_by: Appeal letters, messages to providers or insurers
+    approver: caregiver
+  purchases:
+    triggered_by: A new order, or a reorder outside its standing approval. Payment details never reach a model.
+    approver: caregiver
+  care_circle_messages:
+    triggered_by: First nudge to a new family member
+    approver: caregiver
+  published_content:
+    triggered_by: Articles, emails, social posts, research themes
+    approver: editor
+  code_changes:
+    triggered_by: Eng ops agent's draft pull requests, bug reports
+    approver: engineer
+  account_changes:
+    triggered_by: Refunds or deletions
+    approver: support_lead

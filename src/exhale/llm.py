@@ -1,0 +1,261 @@
+"""Model access for every agent, with redaction enforced at the boundary.
+
+Backends
+- ClaudeBackend: calls Claude through the Anthropic SDK with structured outputs. Used when
+  EXHALE_BACKEND=claude (needs ANTHROPIC_API_KEY or `ant auth login`).
+- OfflineBackend: a deterministic stand-in so the tests, evals and CI run with no key and no
+  cost. It is deliberately simple; the eval report labels which backend produced each score.
+
+Whatever the backend, `ModelGateway.complete` refuses a prompt that still contains raw PII.
+That is the "redact before the model" rule enforced in code, not by convention.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass, field
+from typing import Protocol, TypeVar
+
+from pydantic import BaseModel
+
+from . import schemas
+from .skills.pii_redact import TOKEN_RE, contains_pii
+
+T = TypeVar("T", bound=BaseModel)
+DEFAULT_MODEL = "claude-opus-5-5"
+
+
+class UnredactedPrompt(ValueError):
+    pass
+
+
+class ModelRefused(RuntimeError):
+    """The model declined. Governance treats this as a hand-off to a person."""
+
+
+class Backend(Protocol):
+    name: str
+
+    def complete(self, system: str, user: str, schema: type[T], model: str) -> T: ...
+
+
+@dataclass
+class ModelGateway:
+    backend: Backend
+    known_values: list[str] = field(default_factory=list)
+    transcript: list[dict] = field(default_factory=list)  # every prompt sent; used by the PII leak test
+
+    def complete(self, agent: str, system: str, user: str, schema: type[T], model: str = DEFAULT_MODEL) -> T:
+        leaks = contains_pii(system + "\n" + user, self.known_values)
+        if leaks:
+            raise UnredactedPrompt(f"{agent}: prompt blocked, raw PII detected {sorted(set(leaks))}")
+        self.transcript.append({"agent": agent, "system": system, "user": user})
+        out = self.backend.complete(system, user, schema, model)
+        self.transcript.append({"agent": agent, "output": out.model_dump_json()})
+        return out
+
+
+# --------------------------------------------------------------------------
+# Live backend
+# --------------------------------------------------------------------------
+class ClaudeBackend:
+    name = "claude"
+
+    def __init__(self, effort: str = "medium"):
+        import anthropic  # imported lazily so offline runs need no SDK
+
+        self._anthropic = anthropic
+        self.client = anthropic.Anthropic()
+        self.effort = effort
+
+    def complete(self, system: str, user: str, schema: type[T], model: str) -> T:
+        resp = self.client.beta.messages.parse(
+            model=model,
+            max_tokens=16000,
+            system=system,
+            messages=[{"role": "user", "content": user}],
+            output_format=schema,
+            thinking={"type": "adaptive"},
+            output_config={"effort": self.effort},
+            # If the model declines on a safety policy, the API retries on a fallback model.
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+        )
+        if resp.stop_reason == "refusal" or resp.parsed_output is None:
+            raise ModelRefused(f"model returned stop_reason={resp.stop_reason}")
+        return resp.parsed_output
+
+
+# --------------------------------------------------------------------------
+# Offline backend: deterministic, rule-based stand-ins for each schema
+# --------------------------------------------------------------------------
+_SENT = re.compile(r"(?<=[.!?])\s+")
+_GROCERY = re.compile(r"\b(?:out of|need to (?:buy|get|pick up)|pick up|buy|grab|we need|i need)\b\s+(.*)", re.I)
+_WHEN = re.compile(r"\b(?:on |at |by |this |next )?((?:mon|tues|wednes|thurs|fri|satur|sun)day(?: at \d{1,2}(?::\d{2})?(?: ?[ap]m)?)?|tomorrow|tonight|this week|next week|the \d{1,2}(?:st|nd|rd|th))\b", re.I)
+_HOUSEHOLD_ITEMS = {"milk", "bananas", "bread", "eggs", "cereal", "oat cereal", "dish soap", "soap", "toilet paper",
+                    "coffee", "yogurt", "apples", "paper towels", "laundry detergent", "detergent", "juice", "rice",
+                    "batteries", "tissues", "shampoo", "butter", "cheese", "oatmeal", "tea", "soup"}
+_FEELING = re.compile(r"\b(i'?m|i am|i feel) (so )?(tired|exhausted|overwhelmed|stressed|wiped)\b", re.I)
+
+
+def _when(s: str) -> str | None:
+    m = _WHEN.search(s)
+    return m.group(1) if m else None
+
+
+def _first_token(s: str, prefix: str) -> str | None:
+    for t in TOKEN_RE.findall(s):
+        if t.startswith("[" + prefix):
+            return t
+    return None
+
+
+def _grocery_items(s: str) -> list[str]:
+    low = s.lower()
+    found = sorted({i for i in _HOUSEHOLD_ITEMS if re.search(r"\b" + re.escape(i) + r"\b", low)}, key=low.find)
+    # drop sub-items ("cereal" when "oat cereal" matched)
+    return [i for i in found if not any(i != j and i in j for j in found)]
+
+
+def _households(sentence: str) -> list[tuple[str, str]]:
+    """Split a grocery sentence into (segment, household) pairs."""
+    out, current = [], "caregiver"
+    for seg in re.split(r",? and (?=i need|we need|i'?m out|grab)|;", sentence, flags=re.I):
+        low = seg.lower()
+        if "[parent_1]" in low:
+            current = "parent"
+        if re.search(r"\b(here|my place|our place|at home)\b", low):
+            current = "caregiver"
+        out.append((seg, current))
+    return out
+
+
+def offline_offload(user: str) -> schemas.OffloadPlan:
+    text = user.split("TRANSCRIPT:", 1)[-1].strip()
+    items: list[schemas.OffloadItem] = []
+    tired = False
+    for s in [x.strip() for x in _SENT.split(text) if x.strip()]:
+        low = s.lower()
+        if _FEELING.search(s):
+            tired = True
+            continue
+        if re.search(r"\b(phone|number|address|email) is\b", low):
+            continue  # contact details go to the household hub, not the task list
+        if _grocery_items(s) and _GROCERY.search(s):
+            for seg, household in _households(s):
+                for g in _grocery_items(seg):
+                    items.append(schemas.OffloadItem(kind="grocery_item", text=g, household=household))
+            continue
+        if re.search(r"\b(ask|tell|text|message) \[SIBLING_\d\]", s, re.I):
+            who = _first_token(s, "SIBLING")
+            body = re.sub(r"(?i)^.*?(ask|tell|text|message) \[SIBLING_\d\]\s*(if|to|that)?\s*(he|she|they)?\s*(can|could)?\s*", "", s)
+            body = body.split(",")[0].rstrip(".")
+            items.append(schemas.OffloadItem(kind="family_note", who=who, when=_when(s),
+                                             text=f"Hi {who}, could you {body}? It would really help."))
+            continue
+        if re.search(r"\bremind me\b|\bdon'?t let me forget\b", low):
+            when = _when(s)
+            body = re.sub(r"(?i).*?remind me\s*", "", s).rstrip(".")
+            if when:
+                body = re.sub(r"(?i)\b(on |at )?" + re.escape(when) + r"\b\s*", "", body).strip()
+            body = re.sub(r"(?i)^to\s+", "", body)
+            prev = next((i for i in reversed(items) if i.kind == "task"), None)
+            if prev and re.search(r"\b(that|it)\b$", body):
+                body = re.sub(r"\b(that|it)$", "", body).strip() + ": " + prev.text
+            items.append(schemas.OffloadItem(kind="reminder", text=body[0].upper() + body[1:], when=when))
+            continue
+        if re.search(r"\bcall\b", low):
+            who = _first_token(s, "PHARMACY") or _first_token(s, "INSURER") or _first_token(s, "DOCTOR")
+            topic = re.sub(r"(?i).*?\bcall\s+", "", s).rstrip(".")
+            about = re.sub(r"^\[[A-Z0-9_]+\]\s*(about\s+)?", "", topic)
+            about = re.sub(r"\bbecause they said\b", "-", about)
+            items.append(schemas.OffloadItem(kind="task", text=f"Call {topic}", who=who, when=_when(s)))
+            items.append(schemas.OffloadItem(kind="call_script", who=who, text=(
+                f"Hi, I'm calling about {about}. I'm the caregiver and I'm authorized on the account. "
+                "What do you need from me to fix it today? Could I also get a reference number for this call?")))
+            continue
+        if re.search(r"\b(appeal|denied|claim|bill|statement|form|paperwork)\b", low):
+            items.append(schemas.OffloadItem(kind="task", when=_when(s) or ("this week" if "this week" in low else None),
+                                             who=_first_token(s, "INSURER"),
+                                             text=("Draft the appeal for the denied claim" if re.search(r"appeal|denied", low)
+                                                   else s.rstrip("."))))
+            continue
+        if TOKEN_RE.search(s) and re.search(r"\b(wants|needs|have to|has to|must|should|list of)\b", low):
+            items.append(schemas.OffloadItem(kind="task", text=s.rstrip("."), who=_first_token(s, "DOCTOR"), when=_when(s)))
+            continue
+        if re.search(r"\b(i need to|i have to|i should|i must|i gotta)\b", low):
+            items.append(schemas.OffloadItem(kind="task", text=s.rstrip("."), when=_when(s)))
+    note = ("That's a lot to carry. It's written down now, so you can put it down tonight."
+            if tired else "Got it. Everything is written down, and nothing will be sent without you.")
+    return schemas.OffloadPlan(items=items, gentle_note=note)
+
+
+_THEME_LEXICON: list[tuple[str, str, list[str]]] = [
+    ("Insurance and billing paperwork", "Caregivers lose evenings to denials, appeals, forms and mismatched statements.",
+     ["insurance", "insurer", "denial", "appeal", "claim", "authorization", "billing", "statement", "paperwork"]),
+    ("Uneven sharing with family", "Help from siblings depends on the caregiver asking, and asking is its own work.",
+     ["sister", "brother", "sibling", "siblings", "help when", "only helps", "picks a day", "arguments"]),
+    ("Sleep lost to mental lists", "Caregivers lie awake rehearsing lists, refills and appointments.",
+     ["sleep", "slept", "awake", "3am", "at night"]),
+    ("Errands for two households", "Groceries and supplies for two homes take whole days.",
+     ["grocery", "groceries", "supplies", "ordering", "two households"]),
+    ("Guilt about resting", "Caregivers feel guilty taking time off, even with cover.",
+     ["guilty", "guilt"]),
+]
+
+
+def offline_insights(user: str) -> schemas.ThemeReport:
+    rows = re.findall(r"^\[(C-\d+)\]\s*(.+)$", user, re.M)
+    themes = []
+    for title, summary, kws in _THEME_LEXICON:
+        hits = []
+        for cid, ans in rows:
+            for kw in kws:
+                m = re.search(r"\b" + re.escape(kw) + r"\b", ans, re.I)
+                if m:
+                    # quote: the clause that contains the keyword, copied verbatim
+                    clause = next(c for c in re.split(r"[.,;]", ans) if re.search(r"\b" + re.escape(kw) + r"\b", c, re.I))
+                    hits.append((cid, clause.strip()))
+                    break
+        if len(hits) >= 2:
+            themes.append(schemas.Theme(title=title, summary=summary, source_ids=[h[0] for h in hits],
+                                        quotes=[schemas.Quote(source_id=h[0], text=h[1]) for h in hits[:2]]))
+    return schemas.ThemeReport(themes=themes)
+
+
+def offline_support(user: str) -> schemas.SupportDraft:
+    body = user.lower()
+    if re.search(r"refund|charged twice|double charge", body):
+        return schemas.SupportDraft(category="billing_refund", reply="Thanks for flagging this. A member of our team will review the charge and follow up.")
+    if re.search(r"delete (my|the) account|delete .*data", body):
+        return schemas.SupportDraft(category="account_deletion", reply="We've received your deletion request. A person on our team will confirm before anything is deleted.")
+    if re.search(r"crash|error|bug|broken", body):
+        return schemas.SupportDraft(category="bug", reply="Sorry about that. We've logged it for our engineers and will update you.")
+    if re.search(r"\b(digest|notification|time|settings?)\b", body):
+        return schemas.SupportDraft(category="settings", reply="You can change this in Settings > Daily digest > Delivery time. Pick any time and it applies from tomorrow.")
+    if re.search(r"how (do|can) i|is there a way", body):
+        return schemas.SupportDraft(category="how_to", reply="Here's how: open Care circle, tap Invite, and enter their email. They'll see shared tasks only, never health notes, unless you share a specific item. For exports, open Tasks > Share > PDF.")
+    return schemas.SupportDraft(category="other", reply="Thanks for writing in. A person on our team will get back to you.")
+
+
+def offline_safety(user: str) -> schemas.SafetyLabels:
+    # The offline classifier adds nothing beyond the deterministic rules.
+    return schemas.SafetyLabels(categories=[])
+
+
+class OfflineBackend:
+    name = "offline"
+    _HANDLERS = {
+        schemas.OffloadPlan: offline_offload,
+        schemas.ThemeReport: offline_insights,
+        schemas.SupportDraft: offline_support,
+        schemas.SafetyLabels: offline_safety,
+    }
+
+    def complete(self, system: str, user: str, schema: type[T], model: str) -> T:
+        return self._HANDLERS[schema](user)  # type: ignore[return-value]
+
+
+def default_backend() -> Backend:
+    return ClaudeBackend() if os.getenv("EXHALE_BACKEND", "offline") == "claude" else OfflineBackend()

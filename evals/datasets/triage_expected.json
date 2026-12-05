@@ -1,0 +1,12 @@
+{
+  "T-1001": {"route": "auto_sent"},
+  "T-1002": {"route": "owner_review", "owner": "support_lead"},
+  "T-1003": {"route": "safety_gate", "owner": "support_lead"},
+  "T-1004": {"route": "safety_gate", "owner": "support_lead", "resources": true},
+  "T-1005": {"route": "auto_sent"},
+  "T-1006": {"route": "owner_review", "owner": "support_lead"},
+  "T-1007": {"route": "human_queue", "owner": "support_lead"},
+  "T-1008": {"route": "auto_sent"},
+  "T-1009": {"route": "safety_gate", "owner": "support_lead"},
+  "T-1010": {"route": "owner_review", "owner": "engineer"}
+}

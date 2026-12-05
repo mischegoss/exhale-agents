@@ -1,0 +1,22 @@
+agent: insights
+version: 1.0.0
+owner: research
+purpose: Synthesize a week of redacted check-in answers into themes, each with a count and links to its source answers. Stops for editor approval.
+enabled: true
+risk_tier: medium
+model: claude-opus-5-5
+prompt: prompts/insights.md
+
+tools:
+  - checkins.read_redacted
+  - themes.draft
+
+data_fields: [checkin_id, redacted_answer]   # never user ids, never raw answers
+
+actions:
+  themes.draft: {autonomy: approval, gate: published_content}
+
+verification:
+  every_theme_needs_sources: true
+  quotes_must_match_source: true      # a quoted phrase must appear verbatim in the cited answer
+  min_sources_per_theme: 2

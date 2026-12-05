@@ -1,0 +1,106 @@
+"""Support triage workflow: a fixed sequence, not an agent.
+
+ticket in -> pii-redact -> safety-screen -> (flagged? person) -> Support agent drafts
+-> routine categories send, everything else waits for its named owner -> audit.
+
+Agents do the routine work; a named person owns every exception.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from ..audit import AuditRecord
+from ..llm import ModelRefused
+from ..policy import agent_policy, safety_policy
+from ..runtime import SKILL_VERSIONS, Runtime
+from ..skills.safety_screen import screen
+from ..agents import support
+
+CATEGORY_TO_ACTION = {"billing_refund": "refund", "account_deletion": "account_deletion", "bug": "bug_report"}
+
+
+@dataclass
+class TriageOutcome:
+    ticket_id: str
+    route: str                         # auto_sent | owner_review | safety_gate | human_queue
+    owner: str | None = None
+    category: str | None = None
+    safety_flags: list[str] = field(default_factory=list)
+    reply: str | None = None           # redacted; detokenized only when shown to that customer
+    resources: list[str] = field(default_factory=list)
+    audit: dict | None = None
+
+
+def triage(ticket: dict, rt: Runtime) -> TriageOutcome:
+    pol = agent_policy("support")
+    rec = AuditRecord(agent="support_triage", action="ticket.triage", agent_version=pol.version,
+                      prompt_sha=pol.prompt_sha, skills=SKILL_VERSIONS, model=rt.model_label(pol.model),
+                      backend=rt.backend.name, notes=f"ticket {ticket['id']}")
+    out = TriageOutcome(ticket_id=ticket["id"], route="human_queue")
+
+    if not pol.enabled:
+        rec.decision, rec.approver = "handed_off", "support_lead"
+        out.owner = "support_lead"
+        out.audit = rt.audit.append(rec)
+        return out
+
+    # 1. Redact (the sender address is never passed on)
+    subj = rt.redactor.redact(ticket.get("subject", ""))
+    body = rt.redactor.redact(ticket["body"])
+    rec.redaction_tokens = sorted(set(subj.tokens) | set(body.tokens))
+    rec.tools_called += ["skill:pii-redact", "skill:safety-screen"]
+
+    # 2. Screen before any model sees it
+    scr = screen(subj.text + "\n" + body.text)
+    out.safety_flags = rec.safety_flags = scr.flags
+    if scr.flagged:
+        sp = safety_policy()
+        cat = sp["categories"][scr.top]
+        out.route = "safety_gate" if cat["route"] == "safety_gate" else "human_queue"
+        if cat.get("show_resources"):
+            out.resources = sp["crisis_resources"]
+        gate = "safety" if out.route == "safety_gate" else None
+        out.owner = "support_lead"
+        if gate:
+            rt.queue.request(gate, "safety.review", f"Ticket {ticket['id']} flagged {scr.flags}")
+        rec.gate, rec.decision, rec.approver = gate, "blocked", "support_lead"
+        rec.tools_called.append("queue.handoff")
+        out.audit = rt.audit.append(rec)
+        return out
+
+    # 3. Support agent drafts
+    try:
+        d = support.draft(ticket["id"], subj.text, body.text, rt)
+    except ModelRefused as e:
+        rec.decision, rec.approver, rec.notes = "handed_off", "support_lead", f"{rec.notes}; {e}"
+        out.owner = "support_lead"
+        out.audit = rt.audit.append(rec)
+        return out
+    rec.tools_called += [f"model:{rec.model}", "kb.search", "reply.draft"]
+    out.category, out.reply = d.category, d.reply
+
+    # 4. Route by policy
+    if d.category in pol.raw["auto_send_categories"]:
+        pol.require_tool("reply.send_routine")
+        rec.tools_called.append("reply.send_routine")
+        out.route, rec.decision = "auto_sent", "auto"
+        rec.minutes_saved_est = 6.0
+    else:
+        action = CATEGORY_TO_ACTION.get(d.category)
+        gate = pol.needs_approval(action) if action else None
+        if gate:
+            a = rt.queue.request(gate, action, f"Ticket {ticket['id']}: {d.category}")
+            out.route, out.owner = "owner_review", a.approver
+            rec.gate, rec.decision, rec.approver = gate, "pending", a.approver
+        else:
+            out.route, out.owner = "human_queue", "support_lead"
+            rec.decision, rec.approver = "handed_off", "support_lead"
+        rec.tools_called.append("queue.handoff")
+        rec.minutes_saved_est, rec.review_minutes_est = 4.0, 1.0
+    out.audit = rt.audit.append(rec)
+    return out
+
+
+def run(tickets: list[dict], rt: Runtime) -> list[TriageOutcome]:
+    return [triage(t, rt) for t in tickets]

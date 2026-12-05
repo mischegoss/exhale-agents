@@ -1,0 +1,50 @@
+# SYNTHETIC DATA. Every person, number and ID below is invented for this demo.
+# Phone numbers use the 555-01xx range reserved for fiction; emails use example.com/example.org.
+# This file is the ONLY place raw personal values may appear outside tests/fixtures.
+# The pii-redact skill loads it as the caregiver's "known entities" so names are
+# replaced with role tokens before any model call.
+
+caregiver:
+  token: CAREGIVER
+  name: Dana Reyes
+  phone: "(312) 555-0142"
+  email: dana.reyes@example.com
+  address: 1418 Larchmont Ave, Evanston, IL 60201
+
+people:
+  - token: PARENT_1
+    name: Miriam Reyes
+    aliases: [Mom, Mum, my mother, Miriam]
+    relation: mother
+    dob: 1948-03-14
+    phone: "(312) 555-0117"
+    address: 77 Willow Court, Apt 4B, Naperville, IL 60540
+  - token: SIBLING_1
+    name: Tomas Reyes
+    aliases: [Tomas, Tom, my brother]
+    relation: brother
+    phone: "(720) 555-0163"
+    email: tomas.reyes@example.org
+  - token: DOCTOR_1
+    name: Dr. Anita Okafor
+    aliases: [Dr. Okafor, Okafor]
+    relation: neurologist
+    phone: "(630) 555-0188"
+  - token: DOCTOR_2
+    name: Dr. Ben Lindqvist
+    aliases: [Dr. Lindqvist, Lindqvist]
+    relation: primary care
+    phone: "(630) 555-0129"
+
+insurer:
+  token: INSURER_1
+  name: Prairie Mutual Health
+  aliases: [Prairie Mutual]
+  member_id: PMH-4471-0093-22
+  phone: "(800) 555-0170"
+
+pharmacy:
+  token: PHARMACY_1
+  name: Lakeview Pharmacy
+  aliases: [the pharmacy, Lakeview]
+  phone: "(630) 555-0151"

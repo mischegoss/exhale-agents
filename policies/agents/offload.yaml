@@ -1,0 +1,42 @@
+agent: offload
+version: 1.2.0
+owner: product
+purpose: Turn a caregiver's voice or text dump into tasks, reminders, call scripts, a draft grocery order and notes to the care circle.
+enabled: true            # kill switch
+risk_tier: medium
+model: claude-opus-5-5
+prompt: prompts/offload.md
+
+# Least privilege: the only tools this agent may call.
+tools:
+  - tasks.create
+  - reminders.create
+  - call_script.draft
+  - grocery_cart.draft          # drafting a cart is allowed; placing the order is not
+  - care_circle.draft_message   # drafting is allowed; sending is gated
+
+# Fields the agent receives. Everything else is withheld before the prompt is built.
+data_fields: [redacted_transcript, entity_roles]
+
+actions:
+  tasks.create:            {autonomy: auto}
+  reminders.create:        {autonomy: auto}
+  call_script.draft:       {autonomy: auto}
+  grocery_cart.draft:      {autonomy: approval, gate: purchases, standing_approval_eligible: true}
+  care_circle.draft_message: {autonomy: approval, gate: care_circle_messages, standing_approval_eligible: true}
+
+# What safety-screen findings do to this agent.
+safety:
+  block_on: [crisis, prompt_injection]           # stop, route to a person, show resources
+  notify_on: [distress, medical_advice_request]  # still offload the logistics, and tell the support lead
+
+grocery_price_estimate_usd: 4   # per item, for checking standing-approval limits
+
+# Rough minutes a caregiver would spend doing each item by hand. Used for the net-time-saved metric.
+baseline_minutes:
+  task: 2
+  reminder: 1
+  call_script: 6
+  grocery_cart: 12
+  family_note: 4
+review_minutes_per_gated_item: 1

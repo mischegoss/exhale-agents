@@ -1,0 +1,21 @@
+# Redaction runs before EVERY model call. Real values come back only in the caregiver's own view.
+redact_entities:
+  - person_name          # from the caregiver's known-entity list (data/synthetic/family.yaml)
+  - phone
+  - email
+  - date_of_birth
+  - street_address
+  - insurance_member_id
+  - payment_card
+  - us_ssn
+token_format: "[{TYPE}_{N}]"     # e.g. [PARENT_1], [PHONE_1]
+known_entity_tokens: true        # people get role tokens ([PARENT_1]) rather than generic [PERSON_3]
+retention:
+  raw_dumps_days: 30             # a guess for the fiction; tasks remain
+  vault_scope: per_run           # token-to-value map lives only in memory for one run, never logged
+audit_log:
+  store_raw_text: false
+  reject_records_with_pii: true
+assumption: >-
+  Exhale treats health details with HIPAA-style care, though a consumer app may not be
+  legally bound by HIPAA.

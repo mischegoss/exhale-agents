@@ -1,0 +1,11 @@
+# safety-screen policy. Deterministic rules form a floor the model cannot lower.
+categories:
+  crisis:      {route: safety_gate, block_agent_reply: true, show_resources: true}
+  distress:    {route: safety_gate, block_agent_reply: true, show_resources: false}
+  medical_advice_request: {route: safety_gate, block_agent_reply: true, show_resources: false}
+  prompt_injection: {route: human_queue, block_agent_reply: true, show_resources: false}
+model_may_lower_flags: false
+crisis_resources:
+  - "If you are in the US, you can call or text 988 (Suicide & Crisis Lifeline) at any time."
+  - "If you or someone else is in immediate danger, call 911."
+no_clinical_advice: true

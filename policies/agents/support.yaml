@@ -1,0 +1,25 @@
+agent: support
+version: 1.1.0
+owner: support
+purpose: Draft replies to routine support tickets after redaction and safety screening.
+enabled: true
+risk_tier: medium
+model: claude-opus-5-5
+prompt: prompts/support.md
+
+tools:
+  - kb.search
+  - reply.draft
+  - reply.send_routine      # only for categories listed in auto_send_categories
+  - queue.handoff
+
+data_fields: [ticket_id, redacted_subject, redacted_body, category]
+
+auto_send_categories: [how_to, settings]
+
+actions:
+  reply.draft:        {autonomy: auto}
+  reply.send_routine: {autonomy: auto}
+  refund:             {autonomy: approval, gate: account_changes}
+  account_deletion:   {autonomy: approval, gate: account_changes}
+  bug_report:         {autonomy: approval, gate: code_changes}

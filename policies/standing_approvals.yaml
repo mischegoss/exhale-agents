@@ -1,0 +1,9 @@
+# Pre-approved low-risk repeats (demo caregiver). Each use shows in the daily digest and can be revoked.
+# High-risk actions (outbound documents, account changes, anything over the limit) are never eligible.
+standing_approvals:
+  - id: SA-1
+    action: grocery_cart.draft
+    scope: weekly groceries for [PARENT_1]
+    max_amount_usd: 60
+    granted_by: caregiver
+    revocable: true

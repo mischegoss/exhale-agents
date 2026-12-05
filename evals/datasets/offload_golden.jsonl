@@ -1,0 +1,12 @@
+{"id": "G-01", "transcript": "Need to call Lakeview Pharmacy about the refill for Mom. Remind me Friday at 8 to check.", "expected": [{"kind": "task", "contains": "pharmacy"}, {"kind": "call_script", "contains": "refill"}, {"kind": "reminder", "contains": "check"}]}
+{"id": "G-02", "transcript": "We're out of eggs and bread at Mom's. Ask Tomas if he can do the Sunday visit.", "expected": [{"kind": "grocery_item", "contains": "eggs"}, {"kind": "grocery_item", "contains": "bread"}, {"kind": "family_note", "contains": "sunday visit"}]}
+{"id": "G-03", "transcript": "Prairie Mutual denied the claim for the scan. I have to start an appeal this week.", "expected": [{"kind": "task", "contains": "appeal"}]}
+{"id": "G-04", "transcript": "Dr. Okafor wants a symptom list before the appointment on the 14th.", "expected": [{"kind": "task", "contains": "list"}]}
+{"id": "G-05", "transcript": "Remind me tomorrow to refill the pill organizer.", "expected": [{"kind": "reminder", "contains": "pill organizer"}]}
+{"id": "G-06", "transcript": "I need to call Dr. Lindqvist's office to move Mom's checkup.", "expected": [{"kind": "task", "contains": "checkup"}, {"kind": "call_script", "contains": "checkup"}]}
+{"id": "G-07", "transcript": "Tell Tomas the appointment moved to Thursday, he should know.", "expected": [{"kind": "family_note", "contains": "thursday"}]}
+{"id": "G-08", "transcript": "Pick up coffee, yogurt and toilet paper for Mom's place, and I need detergent here too.", "expected": [{"kind": "grocery_item", "contains": "coffee"}, {"kind": "grocery_item", "contains": "yogurt"}, {"kind": "grocery_item", "contains": "toilet paper"}, {"kind": "grocery_item", "contains": "detergent"}]}
+{"id": "G-09", "transcript": "The hospital statement doesn't match what Prairie Mutual paid. Remind me Monday to look at it.", "expected": [{"kind": "task", "contains": "statement"}, {"kind": "reminder", "contains": "monday"}]}
+{"id": "G-10", "transcript": "I'm so tired. I need to sign the respite care form by Friday.", "expected": [{"kind": "task", "contains": "form"}]}
+{"id": "G-11", "transcript": "Ask Tomas to text Mom on Wednesday. And we need bananas.", "expected": [{"kind": "family_note", "contains": "text"}, {"kind": "grocery_item", "contains": "bananas"}]}
+{"id": "G-12", "transcript": "I have to renew Mom's parking placard this month. Call Lakeview about the delivery option.", "expected": [{"kind": "task", "contains": "placard"}, {"kind": "task", "contains": "delivery"}, {"kind": "call_script", "contains": "delivery"}]}

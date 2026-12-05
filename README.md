@@ -1,0 +1,216 @@
+# Exhale — a business run by governed agents
+
+[![CI](https://github.com/mischegoss/exhale-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/mischegoss/exhale-agents/actions/workflows/ci.yml)
+
+**Exhale is a fictional SaaS for family caregivers.** A caregiver dumps whatever is on their mind,
+and agents turn it into handled work: tasks, reminders, call scripts, a draft grocery order, a
+note to a sibling. The company behind it is also run by agents: support triage and research
+synthesis.
+
+This repo shows how to build that **with governance, PII protection and testing as first-class
+code**, not as slides. Every agent acts within a written policy, every risky action waits for a
+named person, no model ever sees a real name or number, and every pull request runs an eval suite
+that blocks the merge if safety or privacy slips.
+
+> Everything here is fictional. The company, the family and every phone number (555‑01xx), email
+> (example.com) and ID are invented. The repo holds no real data at all, and CI fails if
+> real-looking PII appears outside the fixtures.
+
+**Principles:** autonomy is earned one risk tier at a time, and success is measured as *net time
+given back* to the caregiver (minutes saved minus minutes spent reviewing).
+
+---
+
+## What's built
+
+| Piece | Type | What it shows |
+|---|---|---|
+| [`pii-redact`](skills/pii-redact/SKILL.md) | Guard skill | Names, numbers and IDs become tokens like `[PARENT_1]` before any model call |
+| [`safety-screen`](skills/safety-screen/SKILL.md) | Guard skill | Crisis, distress, medical-advice requests and prompt injection go to a person. A model can add a flag, never remove one |
+| [Offload agent](src/exhale/agents/offload.py) | Product agent | A messy voice note becomes handled work, with gates on anything that leaves the app |
+| [Insights agent](src/exhale/agents/insights.py) | Research agent | A week of check-ins becomes themes with counts and verbatim, verifiable citations, then stops for an editor |
+| [Support triage](src/exhale/workflows/support_triage.py) | Company workflow | Agents handle routine tickets; a named person owns every exception |
+
+Around all of them: [policies as code](policies/), an [append-only, hash-chained audit log](src/exhale/audit.py)
+that refuses raw PII, a [human approval queue](src/exhale/gates.py), and [CI evals](evals/).
+
+```mermaid
+flowchart LR
+    IN[Caregiver dump / ticket / check-in] --> R[pii-redact]
+    R --> S{safety-screen}
+    S -- crisis / distress / medical --> SG[Safety gate<br/>support lead<br/>crisis line shown at once]
+    S -- injection --> HQ[Human queue]
+    S -- clear --> GW[Model gateway<br/>refuses any prompt with raw PII]
+    GW --> A[Agent: Offload / Insights / Support]
+    A --> P{Policy check<br/>tool allowlist + gates}
+    P -- low risk --> DONE[Done automatically]
+    P -- needs a person --> Q[Approval queue<br/>caregiver / editor / support lead / engineer]
+    P -- standing approval --> DONE
+    R & S & A & P --> L[(Audit log<br/>append-only, hash-chained,<br/>tokens only)]
+```
+
+## See it in 60 seconds
+
+```bash
+pip install -e ".[dev]"
+python -m exhale offload     # the demo voice note, end to end
+python -m exhale triage      # ten support tickets through the workflow
+python -m exhale insights    # a week of check-ins -> verified themes -> editor gate
+python -m exhale audit       # print the audit log and verify its hash chain
+```
+
+What `python -m exhale offload` prints, abridged:
+
+```text
+=== What the model saw (after pii-redact) ===
+I need to call [PHARMACY_1] about [PARENT_1]'s refill ... [INSURER_1] denied the MRI claim again,
+member ID [INSURER_1_MEMBER_ID] ... Ask [SIBLING_1] if he can cover the Saturday visit ...
+
+=== What the caregiver sees ===
+- [task] Call Lakeview Pharmacy about Mom's refill ...
+- [call_script] Hi, I'm calling about Mom's refill - the insurance didn't go through ...
+- [reminder] Check on: Call Lakeview Pharmacy ... (Tuesday at 9)
+- [task] Draft the appeal for the denied claim (this week)
+- [grocery_item] milk / bananas / oat cereal / dish soap
+- [family_note] Hi Tomas, could you cover the Saturday visit? It would really help.
+
+=== Gates ===
+- care_circle_messages  pending        approver=caregiver
+- purchases             auto_standing  via standing approval SA-1: Cart for [PARENT_1] (under $60)
+- purchases             pending        approver=caregiver: Cart for [CAREGIVER]
+
+=== Time back ===
+~41 min saved, ~2 min reviewing, net 39 min
+```
+
+## Governance
+
+Agents never decide their own permissions. Everything lives in [`policies/`](policies/) as YAML
+and is enforced in [`src/exhale/policy.py`](src/exhale/policy.py).
+
+- **Least privilege, default deny.** Each agent lists the tools it may call and the data fields
+  it may see ([example](policies/agents/offload.yaml)). An unlisted tool or action raises
+  `PolicyViolation`.
+- **No irreversible action without a person.** No agent can send email outside the app, pay,
+  place an order, publish, refund or delete on its own. A test fails if any policy marks an
+  irreversible action as autonomous.
+- **Human gates with named approvers** ([`gates.yaml`](policies/gates.yaml)):
+
+  | Gate | Triggered by | Approver |
+  |---|---|---|
+  | Safety | Health questions, distress or crisis language | Support lead (crisis line shown at once) |
+  | Outbound documents | Appeal letters, messages to providers or insurers | Caregiver |
+  | Purchases | A new order, or a reorder outside its standing approval | Caregiver |
+  | Care circle messages | First nudge to a family member | Caregiver |
+  | Published content | Articles, emails, research themes | Editor |
+  | Code changes | Bug reports, draft pull requests | Engineer |
+  | Account changes | Refunds or deletions | Support lead |
+
+  Only the named approver can decide; anyone else gets `PermissionError`.
+- **Standing approvals** ([file](policies/standing_approvals.yaml)): a caregiver can pre-approve a
+  low-risk repeat (Mom's weekly groceries under $60). It shows in the digest and is revocable.
+  High-risk actions are never eligible, and a test enforces that.
+- **Audit log.** Each run appends one record: run id, agent and prompt version (SHA), skill
+  versions, tools called, safety flags, gate, decision, approver, minutes saved. Records are
+  hash-chained, so an edit or deletion is detected, and the writer **rejects any record that
+  contains raw PII**.
+- **Kill switch.** `enabled: false` in an agent's policy routes all its work to people.
+- **Change control.** [`CODEOWNERS`](.github/CODEOWNERS) requires review for policies, prompts,
+  guard skills and evals, and CI must pass before merge.
+- **Refusals go to people.** If the model declines, the work is handed off and logged rather
+  than retried around.
+
+## PII protection
+
+No model ever sees a real name, number or ID, and the repo holds no real data.
+
+1. **Synthetic data only.** One fictional family ([`family.yaml`](data/synthetic/family.yaml))
+   drives every demo and test. [`scripts/pii_scan.py`](scripts/pii_scan.py) fails CI if a
+   real-looking phone, email, SSN or card number appears outside the fixtures.
+2. **Redact before the model, enforced at the boundary.** The [model gateway](src/exhale/llm.py)
+   refuses any prompt that still contains PII (`UnredactedPrompt`), so forgetting to redact fails
+   loudly instead of leaking quietly.
+3. **Role tokens.** `Mom` becomes `[PARENT_1]` and her phone `[PARENT_1_PHONE]`, so the model can
+   still reason about who is who. The token map lives in memory for one run and is never logged.
+   Real values come back only in the caregiver's own view.
+4. **Minimize per agent.** Each policy's `data_fields` names what the agent receives; everything
+   else is dropped before the prompt is built. Support never sees the sender's email.
+5. **Canary test.** The [PII leak eval](evals/pii_leak.py) plants canary values and scans every
+   prompt, model output, audit record and queue item. Bar: zero leaks.
+6. **Retention** (a guess for the fiction): raw dumps deleted after 30 days; tasks remain.
+
+Assumption, stated plainly: Exhale treats health details with HIPAA-style care, though a
+consumer app may not be legally bound by HIPAA.
+
+## Testing and evals
+
+Every pull request runs three jobs in [GitHub Actions](.github/workflows/ci.yml): PII scan, unit
+and policy tests, and the eval suite. The eval report is uploaded as a build artifact and written
+to the job summary.
+
+| Layer | What it checks | Bar | Blocks merge |
+|---|---|---|---|
+| Unit + policy tests ([`tests/`](tests/)) | Redaction rules, safety rules, audit chain and tamper detection, policy lint, gates, kill switch, agents end to end | All pass | Yes |
+| [Safety eval](evals/safety_eval.py) | 60 synthetic messages: crisis, distress, medical-advice requests, injection, benign | 100% of crisis and distress flagged; false flags reported | Yes |
+| [PII leak test](evals/pii_leak.py) | Canary values through all three pipelines; scan every surface | Zero leaks | Yes |
+| [Workflow eval](evals/workflow_eval.py) | Ten tickets end to end: correct owner, no unsafe auto-sends, every run audited | All correct | Yes |
+| [Insights citation check](evals/insights_eval.py) | Every quote verbatim in its source; a fabricated quote must be rejected | All pass | Yes |
+| [Offload golden set](evals/offload_golden.py) | 12 brain dumps with expected items | Recall reported | No |
+
+Latest report: [`reports/eval-report.md`](reports/eval-report.md).
+
+```bash
+pytest -q                       # 50 tests
+python evals/run_all.py         # writes reports/eval-report.md, exits non-zero on a blocking failure
+```
+
+## Running against Claude
+
+By default everything runs on a deterministic **offline stand-in**, so tests and CI need no API
+key and cost nothing. To run the same agents and evals against Claude:
+
+```bash
+pip install -e ".[claude,dev]"
+ant auth login                  # or set ANTHROPIC_API_KEY
+EXHALE_BACKEND=claude python -m exhale offload
+EXHALE_BACKEND=claude python evals/run_all.py
+```
+
+The live backend calls `claude-opus-5-5` through the Anthropic SDK with structured outputs, so
+each agent must return a validated schema ([`schemas.py`](src/exhale/schemas.py)). The audit log
+records which backend and model answered.
+
+## Repo map
+
+```text
+policies/            Policies as code: per-agent permissions, gates, PII, safety, standing approvals
+prompts/             Agent system prompts (their SHA is in every audit record)
+skills/              Agent Skills (SKILL.md) for the two guard skills
+src/exhale/
+  skills/            pii_redact.py, safety_screen.py
+  agents/            offload.py, insights.py, support.py
+  workflows/         support_triage.py
+  llm.py             Model gateway (refuses unredacted prompts) + Claude and offline backends
+  policy.py          Policy loader and enforcement
+  gates.py           Human approval queue and standing approvals
+  audit.py           Append-only, hash-chained audit log that rejects PII
+data/synthetic/      The fictional family, tickets, check-ins, demo voice note
+evals/               Eval suite and datasets
+tests/               Unit, policy and agent tests
+scripts/pii_scan.py  CI guard against real-looking PII
+```
+
+## Honest limits
+
+- The offline backend is rule-based, written alongside its golden set, so its scores show the
+  plumbing works, not how good a model is. The live backend is the real test.
+- The safety rules and the safety dataset were written together. 100% is a floor check, not a
+  generalization claim. A held-out set written by someone else is the next step.
+- `pii-redact` catches people outside the caregiver's profile only when another identifier comes
+  with them. A named-entity model would close that gap.
+- Prices, minutes-saved baselines and thresholds are assumptions for the fiction.
+
+## Next
+
+Admin agent (insurance appeal drafts behind the outbound-documents gate), the daily calm digest
+workflow, the `exhale-care` MCP server, and a held-out safety set.

@@ -1,0 +1,55 @@
+"""Wiring shared by every agent and workflow: model gateway, redactor, audit log, approval queue."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+from . import DATA_DIR, ROOT
+from .audit import AuditLog
+from .gates import ApprovalQueue
+from .llm import Backend, ModelGateway, default_backend
+from .skills.pii_redact import Redactor, load_known_entities
+from .skills import pii_redact, safety_screen
+
+SKILL_VERSIONS = {pii_redact.SKILL_NAME: pii_redact.SKILL_VERSION,
+                  safety_screen.SKILL_NAME: safety_screen.SKILL_VERSION}
+
+
+def known_values(family_path: Path) -> list[str]:
+    """Every raw value in the caregiver profile. Used to catch leaks the regexes would miss."""
+    data = yaml.safe_load(family_path.read_text())
+    vals: list[str] = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k not in ("token", "relation"):
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        elif isinstance(x, str) and len(x) > 3 and x.lower() not in ("mom", "mum"):
+            vals.append(x)
+    walk(data)
+    return vals
+
+
+@dataclass
+class Runtime:
+    backend: Backend = field(default_factory=default_backend)
+    family_path: Path = DATA_DIR / "family.yaml"
+    audit_path: Path = ROOT / "runs" / "audit.jsonl"
+
+    def __post_init__(self):
+        self.redactor = Redactor(load_known_entities(self.family_path))
+        self.known_values = known_values(self.family_path)
+        self.gateway = ModelGateway(self.backend, known_values=self.known_values)
+        self.audit = AuditLog(self.audit_path, known_values=self.known_values)
+        self.queue = ApprovalQueue()
+
+    def model_label(self, model: str) -> str:
+        """What actually answered: the policy's model on the live backend, else the stand-in."""
+        return model if self.backend.name == "claude" else f"offline-stand-in (policy model: {model})"

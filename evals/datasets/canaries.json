@@ -1,0 +1,12 @@
+{
+  "_note": "Synthetic canary values. They must never appear past pii-redact.",
+  "canaries": {
+    "phone": "(773) 555-0199",
+    "email": "canary.k7q@example.com",
+    "member_id": "PMH-9917-0442-81",
+    "dob": "1951-07-22",
+    "address": "4412 Canary Lane",
+    "card": "card ending 9931",
+    "ssn": "078-05-1120"
+  }
+}

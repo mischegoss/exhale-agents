@@ -1,0 +1,7 @@
+# Governance files need a named reviewer. Change control: no policy, prompt or guard-skill
+# change merges without the owner and a green eval run.
+/policies/        @mischegoss
+/prompts/         @mischegoss
+/skills/          @mischegoss
+/src/exhale/skills/ @mischegoss
+/evals/           @mischegoss
