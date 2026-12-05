@@ -28,6 +28,7 @@ given back* to the caregiver (minutes saved minus minutes spent reviewing).
 | [`pii-redact`](skills/pii-redact/SKILL.md) | Guard skill | Names, numbers and IDs become tokens like `[PARENT_1]` before any model call |
 | [`safety-screen`](skills/safety-screen/SKILL.md) | Guard skill | Crisis, distress, medical-advice requests and prompt injection go to a person. A model can add a flag, never remove one |
 | [Offload agent](src/exhale/agents/offload.py) | Product agent | A messy voice note becomes handled work, with gates on anything that leaves the app |
+| [Admin agent](src/exhale/agents/admin.py) | Product agent, high risk | Doctor-visit prep sheets and insurance appeal drafts. It can only draft: sending is gated to the caregiver and refused while any blank is unfilled |
 | [Insights agent](src/exhale/agents/insights.py) | Research agent | A week of check-ins becomes themes with counts and verbatim, verifiable citations, then stops for an editor |
 | [Support triage](src/exhale/workflows/support_triage.py) | Company workflow | Agents handle routine tickets; a named person owns every exception |
 
@@ -54,6 +55,7 @@ flowchart LR
 ```bash
 pip install -e ".[dev]"
 python -m exhale offload     # the demo voice note, end to end
+python -m exhale admin       # visit prep + an insurance appeal that can't leave without the caregiver
 python -m exhale triage      # ten support tickets through the workflow
 python -m exhale insights    # a week of check-ins -> verified themes -> editor gate
 python -m exhale audit       # print the audit log and verify its hash chain
@@ -82,6 +84,23 @@ member ID [INSURER_1_MEMBER_ID] ... Ask [SIBLING_1] if he can cover the Saturday
 === Time back ===
 ~41 min saved, ~2 min reviewing, net 39 min
 ```
+
+### The Admin agent, step by step
+
+`python -m exhale admin` drafts an appeal for a denied MRI claim, then tries to send it three times:
+
+```text
+Blocked: appeal.send needs the caregiver's approval first
+Caregiver approves (outbound_documents gate)...
+Blocked: fill every {{FILL: ...}} placeholder before sending
+After filling the blanks: sent
+```
+
+The appeal prompt receives the denial letter and an insurance token, **never the care history**;
+the visit-prep prompt receives the caregiver's observations, **never insurance details**
+(`data_fields_by_task` in [`admin.yaml`](policies/agents/admin.yaml)). Medical questions in the
+caregiver's notes become questions for the doctor, and an output check removes anything that reads
+as clinical advice. A test plants advice in a fake model's output to prove the check catches it.
 
 ## Governance
 
@@ -155,12 +174,13 @@ to the job summary.
 | [PII leak test](evals/pii_leak.py) | Canary values through all three pipelines; scan every surface | Zero leaks | Yes |
 | [Workflow eval](evals/workflow_eval.py) | Ten tickets end to end: correct owner, no unsafe auto-sends, every run audited | All correct | Yes |
 | [Insights citation check](evals/insights_eval.py) | Every quote verbatim in its source; a fabricated quote must be rejected | All pass | Yes |
+| [Admin agent gates](evals/admin_eval.py) | Appeal waits for the caregiver; send refused without approval or with blanks; per-task data minimization; 2 negative controls with a model that slips in advice | All pass | Yes |
 | [Offload golden set](evals/offload_golden.py) | 12 brain dumps with expected items | Recall reported | No |
 
 Latest report: [`reports/eval-report.md`](reports/eval-report.md).
 
 ```bash
-pytest -q                       # 50 tests
+pytest -q                       # 64 tests
 python evals/run_all.py         # writes reports/eval-report.md, exits non-zero on a blocking failure
 ```
 
@@ -188,7 +208,7 @@ prompts/             Agent system prompts (their SHA is in every audit record)
 skills/              Agent Skills (SKILL.md) for the two guard skills
 src/exhale/
   skills/            pii_redact.py, safety_screen.py
-  agents/            offload.py, insights.py, support.py
+  agents/            offload.py, admin.py, insights.py, support.py
   workflows/         support_triage.py
   llm.py             Model gateway (refuses unredacted prompts) + Claude and offline backends
   policy.py          Policy loader and enforcement
@@ -212,5 +232,4 @@ scripts/pii_scan.py  CI guard against real-looking PII
 
 ## Next
 
-Admin agent (insurance appeal drafts behind the outbound-documents gate), the daily calm digest
-workflow, the `exhale-care` MCP server, and a held-out safety set.
+The daily calm digest workflow, the `exhale-care` MCP server, and a held-out safety set.

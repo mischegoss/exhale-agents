@@ -239,6 +239,49 @@ def offline_support(user: str) -> schemas.SupportDraft:
     return schemas.SupportDraft(category="other", reply="Thanks for writing in. A person on our team will get back to you.")
 
 
+def _field(user: str, name: str) -> str:
+    m = re.search(rf"^{name}:\s*(.+)$", user, re.M)
+    return m.group(1).strip() if m else ""
+
+
+def offline_visit_prep(user: str) -> schemas.VisitPrepSheet:
+    notes = user.split("OBSERVATIONS:", 1)[-1].strip()
+    changes, questions, bring = [], [], ["Current medication list with doses and times", "Insurance card"]
+    for sent in [x.strip() for x in _SENT.split(notes) if x.strip()]:
+        low = sent.lower()
+        if low.startswith("ask ") or sent.endswith("?"):
+            questions.append(sent.rstrip("."))
+        elif re.search(r"\b(takes|taking)\b", low):
+            bring.insert(0, "Medications as described: " + sent.rstrip("."))
+        else:
+            changes.append(sent.rstrip("."))
+    return schemas.VisitPrepSheet(patient="[PARENT_1]", doctor=_field(user, "Doctor") or "[DOCTOR_1]",
+                                  appointment=_field(user, "Appointment") or None,
+                                  changes_observed=changes, questions_to_ask=questions, bring=bring)
+
+
+def offline_appeal(user: str) -> schemas.AppealLetter:
+    letter = user.split("DENIAL LETTER:", 1)[-1]
+    reason = next((x.strip() for x in _SENT.split(letter) if re.search(r"\bdenied because\b", x, re.I)), "")
+    reason = re.sub(r"(?is).*?denied because\s*", "", reason).rstrip(".") or "{{FILL: denial reason as stated}}"
+    insurer, member, service = _field(user, "Insurer"), _field(user, "Member ID"), _field(user, "Service")
+    body = (
+        f"To the appeals department at {insurer},\n\n"
+        f"I am writing on behalf of [PARENT_1] (member ID {member}) to appeal the denial of the claim for the {service}. "
+        f"The denial letter states the claim was denied because {reason}.\n\n"
+        "I am requesting a review. {{FILL: one or two sentences on why the service was needed, from the ordering "
+        "doctor's notes}}. The ordering physician, [DOCTOR_1], can provide supporting records, and a letter of medical "
+        "necessity is enclosed. {{FILL: date the prior authorization was requested, if it was}}.\n\n"
+        "Please confirm receipt of this appeal and let me know if anything else is needed.\n\n"
+        "Sincerely,\n[CAREGIVER], caregiver and authorized representative for [PARENT_1]")
+    missing = re.findall(r"\{\{FILL: ([^}]+)\}\}", body)
+    return schemas.AppealLetter(insurer=insurer, member_id=member, service=service,
+                                subject=f"Appeal of denied claim: {service}, member {member}", body=body,
+                                enclosures=["Copy of the denial letter", "Letter of medical necessity from [DOCTOR_1]",
+                                            "Authorized representative form"],
+                                missing_facts=missing)
+
+
 def offline_safety(user: str) -> schemas.SafetyLabels:
     # The offline classifier adds nothing beyond the deterministic rules.
     return schemas.SafetyLabels(categories=[])
@@ -251,6 +294,8 @@ class OfflineBackend:
         schemas.ThemeReport: offline_insights,
         schemas.SupportDraft: offline_support,
         schemas.SafetyLabels: offline_safety,
+        schemas.VisitPrepSheet: offline_visit_prep,
+        schemas.AppealLetter: offline_appeal,
     }
 
     def complete(self, system: str, user: str, schema: type[T], model: str) -> T:

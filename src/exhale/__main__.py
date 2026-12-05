@@ -2,6 +2,7 @@
 
     python -m exhale offload      # the 60-second voice note, end to end
     python -m exhale insights     # a week of check-ins -> verified themes -> editor gate
+    python -m exhale admin        # visit prep sheet + insurance appeal behind the caregiver gate
     python -m exhale triage       # ten support tickets through the triage workflow
     python -m exhale audit        # print and verify the audit log
 """
@@ -63,6 +64,35 @@ def triage(rt: Runtime) -> None:
             print("          resources shown: " + " ".join(o.resources))
 
 
+def admin(rt: Runtime) -> None:
+    from .agents import admin as agent
+    prep = agent.prep_visit((DATA_DIR / "visit_notes.txt").read_text(), "Dr. Okafor", "December 14", rt)
+    _hr("1. Doctor-visit prep sheet (stays inside Exhale, no gate)")
+    print(prep.caregiver_view)
+    res = agent.draft_appeal((DATA_DIR / "denial_letter.txt").read_text(), "MRI of the brain", rt)
+    _hr("2. Insurance appeal draft (caregiver view)")
+    print(res.caregiver_view)
+    print("\nThe caregiver still needs to fill in:")
+    for m in res.draft.missing_facts:
+        print(f"- {m}")
+    _hr("3. Trying to send it")
+    try:
+        agent.send_appeal(res, res.draft.body, rt)
+    except agent.SendBlocked as e:
+        print(f"Blocked: {e}")
+    print(f"Caregiver approves ({res.approval.gate} gate)...")
+    rt.queue.decide(res.approval.id, "caregiver", True)
+    try:
+        agent.send_appeal(res, res.draft.body, rt)
+    except agent.SendBlocked as e:
+        print(f"Blocked: {e}")
+    filled = res.draft.body.replace("{{FILL:", "(caregiver filled:").replace("}}", ")")
+    print(f"After filling the blanks: {agent.send_appeal(res, filled, rt).status}")
+    _hr("4. Audit trail")
+    for r in rt.audit.records()[-5:]:
+        print(f"{r['action']:<18} decision={r['decision']:<9} gate={r['gate'] or '-':<20} {r['notes'][:60]}")
+
+
 def audit(rt: Runtime) -> None:
     for r in rt.audit.records():
         print(f"{r['ts']}  {r['agent']:<15} {r['action']:<20} decision={r['decision']:<10} gate={r['gate'] or '-'}")
@@ -71,7 +101,7 @@ def audit(rt: Runtime) -> None:
 
 
 def main(argv: list[str]) -> int:
-    cmds = {"offload": offload, "insights": insights, "triage": triage, "audit": audit}
+    cmds = {"offload": offload, "admin": admin, "insights": insights, "triage": triage, "audit": audit}
     if not argv or argv[0] not in cmds:
         print(__doc__)
         return 2

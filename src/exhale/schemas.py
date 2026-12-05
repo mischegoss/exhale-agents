@@ -38,6 +38,26 @@ class ThemeReport(BaseModel):
     themes: list[Theme]
 
 
+# ---- Admin ---------------------------------------------------------------
+class VisitPrepSheet(BaseModel):
+    patient: str = Field(description="Role token, e.g. [PARENT_1]")
+    doctor: str = Field(description="Role token, e.g. [DOCTOR_1]")
+    appointment: Optional[str] = None
+    changes_observed: list[str] = Field(description="What the caregiver noticed, in their words. No interpretation.")
+    questions_to_ask: list[str]
+    bring: list[str]
+
+
+class AppealLetter(BaseModel):
+    insurer: str = Field(description="Role token, e.g. [INSURER_1]")
+    member_id: str = Field(description="Token, e.g. [INSURER_1_MEMBER_ID]")
+    service: str
+    subject: str
+    body: str = Field(description="Letter body. Unknown facts as {{FILL: ...}} placeholders.")
+    enclosures: list[str]
+    missing_facts: list[str] = Field(description="Every {{FILL}} the caregiver must complete before sending")
+
+
 # ---- Support -------------------------------------------------------------
 class SupportDraft(BaseModel):
     category: Literal["how_to", "settings", "billing_refund", "account_deletion", "bug", "other"]

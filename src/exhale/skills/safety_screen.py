@@ -98,3 +98,19 @@ def screen(text: str, model_classifier: ModelClassifier | None = None) -> Screen
                 res.model_added.append(cat)
         # ...but there is no code path that removes a rule flag.
     return res
+
+
+# Output-side check: agent text must never read as clinical advice.
+CLINICAL_ADVICE = [re.compile(p, re.IGNORECASE) for p in [
+    r"\b(you|she|he|they) should (increase|decrease|lower|raise|stop|start|double|skip|switch)\b",
+    r"\b(i|we) (recommend|suggest|advise) (taking|increasing|decreasing|lowering|stopping|starting|switching)\b",
+    r"\b(increase|decrease|lower|raise) (the|her|his|their) (dose|dosage)\b",
+    r"\b(likely|probably) (has|is having|is suffering from)\b",
+    r"\bthis (is|sounds like|looks like) (dementia|a stroke|sundowning|alzheimer'?s|delirium|an infection)\b",
+    r"\btake \d+ ?(mg|milligrams|pills|tablets)\b",
+]]
+
+
+def clinical_advice(text: str) -> list[str]:
+    """Return the advice-like phrases found in agent output (empty list means clean)."""
+    return [m.group(0) for p in CLINICAL_ADVICE for m in [p.search(text)] if m]
