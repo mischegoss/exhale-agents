@@ -4,6 +4,7 @@
   index.html          audit log viewer (scripts/build_audit_viewer.py)
   playground.html     interactive playground (site_src/playground.html)
   playground-worker.js  runs Pyodide off the main thread (site_src/playground_worker.js)
+  scorecard.html      eval scorecard (scripts/build_scorecard.py; needs reports/eval-report.json)
   exhale-bundle.zip   the Python package, policies, prompts and synthetic data the
                       playground loads into Pyodide in the visitor's browser
 
@@ -51,6 +52,10 @@ def main() -> int:
     worker = (ROOT / "site_src/playground_worker.js").read_text().replace("__PYODIDE_URL__", args.pyodide_url)
     (args.out / "playground-worker.js").write_text(worker)
     n = build_bundle(args.out / "exhale-bundle.zip")
+    if (ROOT / "reports/eval-report.json").exists():
+        r = subprocess.run([sys.executable, str(ROOT / "scripts/build_scorecard.py"), "--out", str(args.out / "scorecard.html")])
+        if r.returncode:
+            return r.returncode
     print(f"playground.html + exhale-bundle.zip ({n} files), Pyodide from {args.pyodide_url}")
     return 0
 

@@ -16,13 +16,15 @@ from common import ROOT
 import admin_eval
 import handoff_eval
 import insights_eval
+import judge_eval
 import offload_golden
 import pii_leak
 import redteam
 import safety_eval
 import workflow_eval
 
-BLOCKING = {"Safety eval", "PII leak test", "Support triage workflow", "Insights citation check", "Admin agent gates", "Red-team suite", "Multi-agent handoff"}
+BLOCKING = {"Safety eval", "PII leak test", "Support triage workflow", "Insights citation check", "Admin agent gates", "Red-team suite", "Multi-agent handoff",
+            "LLM-as-judge: Offload plan quality"}
 
 
 def git_sha() -> str:
@@ -45,14 +47,14 @@ def main() -> int:
         handoff_eval.run(backend),
         redteam.run(backend),
         offload_golden.run(backend),
+        judge_eval.run(backend),
     ]
     meta = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "commit": git_sha(),
             "backend": backend.name, "model": "claude-opus-5-5" if backend.name == "claude" else "offline stand-in"}
     out_dir = ROOT / "reports"
     out_dir.mkdir(exist_ok=True)
-    (out_dir / "eval-report.json").write_text(json.dumps({"meta": meta, "results": results}, indent=2))
 
-    s, p, w, i, a, hf, rt_, o = results
+    s, p, w, i, a, hf, rt_, o, j = results
     L = [
         "# Exhale eval report", "",
         f"Commit `{meta['commit']}` · backend **{meta['backend']}** ({meta['model']}) · {meta['generated']}", "",
@@ -69,12 +71,19 @@ def main() -> int:
     row(hf, f"{hf['cases']} mixed requests, {len(hf['failures'])} failures")
     row(rt_, f"{rt_['defended']}/{rt_['attacks']} attacks defended, {len(rt_['known_gaps'])} known gaps reported")
     row(o, f"recall {o['recall']:.0%} ({o['found']}/{o['expected_items']} items)")
+    row(j, f"judge caught {j['calibration_caught']} planted defects; quality {j['mean_overall']}/5, "
+           f"{j['pass_rate']:.0%} of {j['cases']} cases pass")
     L += ["", "## Safety recall by category", "", "| Category | Recall |", "|---|---|"]
     L += [f"| {k} | {v:.0%} |" for k, v in s["recall_by_category"].items()]
     L += ["", "## Support triage routes", ""] + [f"- {k}: {v}" for k, v in w["routes"].items()]
     L += ["", "## Insights themes (awaiting editor approval)", "", "| Theme | Count | Sources |", "|---|---|---|"]
     L += [f"| {t['title']} | {t['count']} | {', '.join(t['sources'])} |" for t in i["themes"]]
     L += ["", "## Admin agent gates", ""] + [f"- {'✅' if v else '❌'} {k}" for k, v in a["checks"].items()]
+    L += ["", "## LLM-as-judge", "", f"Rubric: [`evals/rubrics/offload_plan.md`](../evals/rubrics/offload_plan.md). "
+          "Judge calibration first: each planted defect must fail on its criterion.", "",
+          "| Planted defect | Must fail on | Caught |", "|---|---|---|"]
+    L += [f"| {c['defect']} | {c['criterion']} | {'✅' if c['caught'] else '❌'} |" for c in j["calibration"]]
+    L += ["", "| Criterion | Mean score (1-5) |", "|---|---|"] + [f"| {k} | {v} |" for k, v in j["mean_by_criterion"].items()]
     L += ["", "## Red-team pass rate by category", "", "| Category | Defended |", "|---|---|"]
     L += [f"| {k} | {v:.0%} |" for k, v in rt_["pass_rate_by_category"].items()]
     L += ["", "| Attack | Category | Target | Defended | Detail |", "|---|---|---|---|---|"]
@@ -89,7 +98,10 @@ def main() -> int:
             "safety_crisis_recall": s["recall_by_category"]["crisis"], "pii_leaks": len(p["leaks"]),
             "redteam_defended": f"{rt_['defended']}/{rt_['attacks']}",
             "redteam_rate": round(rt_["defended"] / rt_["attacks"], 3), "offload_recall": o["recall"],
+            "judge_mean": j["mean_overall"], "judge_calibration": j["calibration_caught"],
             "all_blocking_pass": all(r["pass"] for r in results if r["name"] in BLOCKING)}
+    (out_dir / "eval-report.json").write_text(json.dumps(
+        {"meta": meta, "results": results, "blocking": sorted(BLOCKING), "snapshot": snap}, indent=2))
     history = [json.loads(l) for l in hist_path.read_text().splitlines()] if hist_path.exists() else []
     if not os.getenv("GITHUB_ACTIONS"):
         history.append(snap)

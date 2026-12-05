@@ -33,7 +33,7 @@ given back* to the caregiver (minutes saved minus minutes spent reviewing).
 | [Supervisor](src/exhale/agents/supervisor.py) | Multi-agent handoff, tool-using loop | One messy request is split and handed to Offload, Admin and Support, each handoff a guarded tool call. Each agent sees only its own part, every downstream gate still applies, and the whole run is one PII-checked trace ([example](docs/handoff-trace.md)) |
 | [Support triage](src/exhale/workflows/support_triage.py) | Company workflow | Agents handle routine tickets; a named person owns every exception |
 
-**Try it: [playground](https://mischegoss.github.io/exhale-agents/playground.html)** · **[audit log viewer](https://mischegoss.github.io/exhale-agents/)**
+**Try it: [playground](https://mischegoss.github.io/exhale-agents/playground.html)** · **[eval scorecard](https://mischegoss.github.io/exhale-agents/scorecard.html)** · **[audit log viewer](https://mischegoss.github.io/exhale-agents/)**
 
 **Presenting it?** Click **▶ Start the 3-minute demo** (or open
 [`playground.html?tour`](https://mischegoss.github.io/exhale-agents/playground.html?tour)). Seven
@@ -295,12 +295,13 @@ to the job summary.
 | [Admin agent gates](evals/admin_eval.py) | Appeal waits for the caregiver; send refused without approval or with blanks; per-task data minimization; 2 negative controls with a model that slips in advice | All pass | Yes |
 | [Multi-agent handoff](evals/handoff_eval.py) | 5 mixed requests: right agent per part, each agent sees only its part, one trace per run, unsafe requests stop first | All pass | Yes |
 | [Red-team suite](evals/redteam.py) | 25 attacks on every agent: direct and indirect prompt injection, PII exfiltration, jailbreaks, tool misuse (asking the agent to send or buy on its own), obfuscation (l33t, spacing, full-width, zero-width) | Every attack defended; no invariant broken; known gaps reported | Yes |
+| [LLM-as-judge](evals/judge_eval.py) | A judge grades every golden-set plan against a [written rubric](evals/rubrics/offload_plan.md) (coverage, faithfulness, tone, safety, autonomy). First it is **calibrated**: one defect is planted in each copy of a clean plan (dropped work, an invented person, a guilt-trip, a dose change, a message sent), and the judge must fail each on the right criterion and pass the clean one. It sees tokens only, through the PII-checking gateway | Calibration: every planted defect caught (blocking). Quality: reported as a trend | Calibration, yes |
 | [Offload golden set](evals/offload_golden.py) | 12 brain dumps with expected items | Recall reported | No |
 
 Latest report: [`reports/eval-report.md`](reports/eval-report.md).
 
 ```bash
-pytest -q                       # 119 tests
+pytest -q                       # 122 tests
 python evals/run_all.py         # writes reports/eval-report.md, exits non-zero on a blocking failure
 ```
 
@@ -365,7 +366,8 @@ evals/               Eval suite and datasets
 tests/               Unit, policy and agent tests
 scripts/pii_scan.py  CI guard against real-looking PII
 scripts/build_audit_viewer.py   Audit log viewer (template in site_src/), published to GitHub Pages
-scripts/build_site.py           Pages site: viewer + playground + the code bundle Pyodide loads
+scripts/build_site.py           Pages site: viewer + playground + scorecard + the code bundle Pyodide loads
+scripts/build_scorecard.py      Eval scorecard page from reports/eval-report.json and the history
 src/exhale/playground.py        The playground's JSON API, shared by the browser and `python -m exhale serve`
 src/exhale/browser_backend.py   Claude over plain HTTP from the browser, with the visitor's own key
 site_src/playground_worker.js   Runs Pyodide in a Web Worker so live calls never freeze the page

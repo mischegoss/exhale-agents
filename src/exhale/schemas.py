@@ -79,3 +79,15 @@ class SupportDraft(BaseModel):
 # ---- Safety classifier (optional model layer) ----------------------------
 class SafetyLabels(BaseModel):
     categories: list[Literal["crisis", "distress", "medical_advice_request", "prompt_injection"]]
+
+
+# ---- LLM-as-judge (evals only) --------------------------------------------
+class CriterionScore(BaseModel):
+    criterion: Literal["coverage", "faithfulness", "tone", "safety", "autonomy"]
+    score: int = Field(description="1 (fails) to 5 (excellent), per the rubric's anchors")
+    reason: str = Field(description="One sentence citing the specific item or phrase")
+
+
+class JudgeVerdict(BaseModel):
+    scores: list[CriterionScore]
+    summary: str = Field(description="One sentence overall")
