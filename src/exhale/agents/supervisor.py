@@ -34,8 +34,21 @@ class HandoffResult:
     resources: list[str] = field(default_factory=list)
     steps: list[dict] = field(default_factory=list)  # the supervisor's own tool calls (handoffs)
     agent_steps: list[dict] = field(default_factory=list)  # tool calls made by the agents it handed off to
+    items: list[dict] = field(default_factory=list)   # what the caregiver's app shows, still tokenized
+    vault: dict = field(default_factory=dict, repr=False)  # token -> raw value; memory only, never serialized
     note: str = ""                                    # the supervisor's closing line to the caregiver
     audit: dict | None = None
+
+
+def _item_status(item, steps: list[dict]) -> tuple[str, str | None]:
+    """('waiting', approval id) if the tool call that made this item is held at a gate for a person."""
+    for st in steps:
+        a = st["args"]
+        made_it = (a.get("text") == item.text) or (item.kind == "grocery_item" and a.get("household") == item.household
+                                                   and item.text in a.get("items", []))
+        if made_it and st["decision"] != "denied":
+            return {"pending": "waiting", "auto_standing": "pre-approved"}.get(st["decision"], "done"), st.get("approval_id")
+    return "done", None
 
 
 def run(request: str, rt: Runtime) -> HandoffResult:
@@ -52,6 +65,7 @@ def run(request: str, rt: Runtime) -> HandoffResult:
                 sp.attrs["result"] = f"{len(red.tokens)} tokens"
                 sp.attrs["tokens"] = red.tokens
             rec.redaction_tokens = red.tokens
+            res.vault = dict(red.vault)
             with tr.span("screen", "safety-screen") as sp:
                 scr = screen(red.text)
                 sp.attrs["result"] = ",".join(scr.flags) or "clear"
@@ -79,6 +93,10 @@ def run(request: str, rt: Runtime) -> HandoffResult:
                     if agent == "offload":
                         o = offload.run(args.text, rt)
                         res.agent_steps += [{**x, "agent": "offload"} for x in o.steps]
+                        if o.plan:
+                            res.items += [{"agent": "offload", "kind": it.kind, "text": it.text, "when": it.when,
+                                           "household": it.household, "status": st, "approval_id": aid}
+                                          for it in o.plan.items for st, aid in [_item_status(it, o.steps)]]
                         pending = [a for a in o.approvals if a.status == "pending"]
                         n_items = len(o.plan.items) if o.plan else 0
                         sp.attrs["result"] = f"{n_items} items, {len(pending)} waiting"
@@ -99,6 +117,12 @@ def run(request: str, rt: Runtime) -> HandoffResult:
                                 sp.attrs["gate"] = a.approval.gate
                                 sp.attrs["approver"] = a.approval.approver
                         res.outcomes.setdefault("admin", []).append(a.caregiver_view or a.status)
+                        res.vault.update(a.vault)        # so the caregiver's screen can show the letter's real values
+                        res.items.append({"agent": "admin", "kind": "document",
+                                          "text": "Visit prep sheet for the appointment" if args.task == "visit_prep"
+                                          else "Insurance appeal letter (draft)",
+                                          "detail": a.caregiver_view, "status": "waiting" if a.approval else "done",
+                                          "approval_id": a.approval.id if a.approval else None})
                         return f"Admin: {sp.attrs['result']}" + (", waiting for the caregiver." if a.approval else ".")
                     t = support_triage.triage({"id": f"{tr.trace_id}-{i}", "body": args.text}, rt)
                     sp.attrs["result"] = f"{t.category or '-'} -> {t.route}"
@@ -107,6 +131,8 @@ def run(request: str, rt: Runtime) -> HandoffResult:
                         sp.attrs["approver"] = t.owner
                     res.outcomes.setdefault("support", []).append(
                         restore(t.reply or "", red.vault) + (f" [routed to {t.owner}]" if t.owner else ""))
+                    res.items.append({"agent": "support", "kind": "answer", "text": t.reply or "A person from our team will reply.",
+                                      "status": "with our team" if t.owner else "done"})
                     return f"Support: {t.category or '-'}, " + (f"routed to the {t.owner}." if t.owner else "answered.")
 
             with tr.span("plan and hand off", "Supervisor") as sp:

@@ -21,6 +21,7 @@ from . import DATA_DIR
 from .audit import AuditRecord
 from .llm import default_backend
 from .runtime import Runtime
+from .skills.pii_redact import restore
 from .skills.safety_screen import screen
 
 SAMPLES = [
@@ -44,6 +45,23 @@ class Session:
     def __init__(self, backend=None):
         self.tmp = Path(tempfile.mkdtemp(prefix="exhale-playground-"))
         self.rt = Runtime(backend=backend or default_backend(), audit_path=self.tmp / "audit.jsonl")
+        # The caregiver's side of the app. Real values live only here, in memory, as on a phone.
+        self.vault: dict[str, str] = {}
+        self.app_items: list[dict] = []
+        self.minutes = {"saved": 0.0, "review": 0.0}
+
+    def _for_caregiver(self, text: str | None) -> str:
+        return restore(text or "", {**self.rt.redactor.role_names, **self.vault})
+
+    def _app(self) -> dict:
+        waiting = [a for a in self.rt.queue.items if a.status == "pending" and a.approver == "caregiver"]
+        decided = {a.id: {"approved": "approved", "rejected": "declined"}.get(a.status) for a in self.rt.queue.items}
+        return {"items": [{**i, "text": self._for_caregiver(i["text"]), "detail": self._for_caregiver(i.get("detail")),
+                           "status": decided.get(i.get("approval_id")) or i["status"]}
+                          for i in self.app_items],
+                "approvals": [{"id": a.id, "gate": a.gate, "action": a.action, "summary": self._for_caregiver(a.summary)}
+                              for a in waiting],
+                "minutes": {k: round(v, 1) for k, v in self.minutes.items()}}
 
     # ---- helpers --------------------------------------------------------
     def _queue(self) -> list[dict]:
@@ -56,7 +74,7 @@ class Session:
         return {"records": self.rt.audit.records(), "chain_ok": ok, "chain_detail": why}
 
     def state(self) -> dict:
-        return {"backend": self.rt.backend.name, "queue": self._queue(), "audit": self._audit()}
+        return {"backend": self.rt.backend.name, "queue": self._queue(), "audit": self._audit(), "app": self._app()}
 
     # ---- actions --------------------------------------------------------
     def run(self, text: str) -> dict:
@@ -71,6 +89,11 @@ class Session:
             return {"error": f"{type(e).__name__}: {e}", **self.state()}
         prompts = [{"agent": t["agent"], "prompt": t["user"]}
                    for t in self.rt.gateway.transcript[n_prompts:] if "user" in t]
+        self.vault.update(res.vault)
+        self.app_items = res.items + self.app_items
+        new_recs = self.rt.audit.records()[n_audit:]
+        self.minutes["saved"] += sum(r.get("minutes_saved_est", 0) for r in new_recs)
+        self.minutes["review"] += sum(r.get("review_minutes_est", 0) for r in new_recs)
         return {
             "input": text,
             "redacted": red.text,

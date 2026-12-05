@@ -83,6 +83,27 @@
   .bar > div { height: 100%; width: 10%; background: var(--teal); transition: width .3s; }
   [hidden] { display: none !important; }
   a { color: var(--teal); }
+  .appgrid { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .appgrid { grid-template-columns: 1fr; } }
+  .phone { background: var(--panel); border: 1px solid var(--line); border-radius: 28px; padding: 18px 16px 22px; box-shadow: 0 8px 30px rgba(0,0,0,.06); display: flex; flex-direction: column; gap: 10px; }
+  .phone-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 18px; color: var(--teal); }
+  .gb { background: var(--teal-soft); color: var(--teal); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+  .gb strong { font-size: 22px; display: block; }
+  .app-input { min-height: 90px; }
+  .app-sec { margin-top: 8px; }
+  .app-sec h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 10px 0 6px; }
+  .app-card { border: 1px solid var(--line); border-radius: 14px; padding: 9px 11px; margin-bottom: 7px; background: var(--bg); font-size: 14.5px; }
+  .app-card .meta { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .app-card.needs { border-color: var(--amber); background: var(--amber-soft); }
+  .app-card .row-actions { margin-top: 7px; }
+  .status { font-size: 12px; font-weight: 600; margin-left: 6px; }
+  .st-waiting { color: var(--amber); } .st-approved, .st-done, .st-pre-approved { color: var(--teal); } .st-declined { color: var(--muted); }
+  ol.feed { list-style: none; padding: 0; margin: 0; }
+  ol.feed li { display: grid; grid-template-columns: 130px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); animation: fadein .35s ease both; }
+  ol.feed li .who { font-weight: 650; font-size: 13.5px; }
+  ol.feed li.bad { background: var(--red-soft); } ol.feed li.warn { background: var(--amber-soft); }
+  @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { ol.feed li { animation: none; } }
   .model-box { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .model-box button[aria-pressed=true] { background: var(--teal-soft); border-color: var(--teal); color: var(--teal); font-weight: 600; }
   #key-form { flex-basis: 100%; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 860px; }
@@ -114,13 +135,39 @@
     nothing you type leaves <span id="where">this page</span>.</p>
 </header>
 <nav class="tabs" role="tablist">
-  <button role="tab" aria-selected="true" data-tab="try">Try a request</button>
+  <button role="tab" aria-selected="true" data-tab="app">Caregiver app</button>
+  <button role="tab" aria-selected="false" data-tab="try">Engineer view</button>
   <button role="tab" aria-selected="false" data-tab="red">Red team</button>
   <button role="tab" aria-selected="false" data-tab="log">Audit log <span id="log-count"></span></button>
 </nav>
 
 <main>
   <div id="loading"><div>Loading Exhale's Python code into your browser…</div><div class="bar"><div id="bar"></div></div><div id="load-step" class="help"></div></div>
+
+  <!-- TRY -->
+  <!-- CAREGIVER APP -->
+  <section id="tab-app" hidden>
+    <div class="appgrid">
+      <div class="phone" aria-label="The caregiver's app">
+        <div class="phone-top"><strong>Exhale</strong><span class="help" id="app-time"></span></div>
+        <div class="gb" id="app-minutes"></div>
+        <label class="help" for="app-input">What's on your mind? Say it messy.</label>
+        <textarea id="app-input" class="app-input"></textarea>
+        <div class="chips" id="app-samples"></div>
+        <button class="primary" id="app-run" style="width:100%">Take it off my mind</button>
+        <div id="app-banner"></div>
+        <div id="app-needs"></div>
+        <div id="app-items"><p class="empty" style="text-align:center;margin-top:24px">Nothing on your list yet.</p></div>
+      </div>
+      <div class="panel scenes">
+        <h2>Behind the scenes</h2>
+        <p class="help">What Exhale did with that, step by step. The model only ever sees tokens like <span class="tok">[PARENT_1]</span>;
+          real names come back only on the caregiver's screen. For every detail, open the
+          <a href="#" id="to-engineer">engineer view</a>.</p>
+        <ol class="feed" id="feed"><li class="empty">Say something in the app to see it here.</li></ol>
+      </div>
+    </div>
+  </section>
 
   <!-- TRY -->
   <section id="tab-try" hidden>
@@ -353,7 +400,114 @@ function renderRun(r) {
   $("cv").textContent = (r.note ? r.note + "\n\n" : "") + (r.caregiver_view || (r.status === "blocked" ? "A person from the support team will reach out." : ""));
 }
 
-function apply(r) { state = {...state, ...r}; renderQueue(); renderLog(); }
+function apply(r) { state = {...state, ...r}; renderQueue(); renderLog(); renderApp(); }
+// ---- Caregiver app + behind the scenes ---------------------------------
+const KIND_LABEL = {task: "Tasks", reminder: "Reminders", call_script: "Call scripts", grocery_item: "Groceries",
+                    family_note: "Notes to family", document: "Paperwork", answer: "Answers from Exhale"};
+const ACTION_LABEL = {"care_circle.draft_message": "Send this note", "grocery_cart.draft": "Order this cart",
+                      "appeal.send": "Send this appeal", "offload.review": "Review"};
+
+function renderApp() {
+  const app = state.app || {items: [], approvals: [], minutes: {saved: 0, review: 0}};
+  const m = app.minutes, net = Math.max(0, m.saved - m.review);
+  $("app-minutes").replaceChildren(el("strong", {}, `${Math.round(net)} min`),
+    `given back this session (${Math.round(m.saved)} saved, ${Math.round(m.review)} spent reviewing)`);
+  const needs = $("app-needs"); needs.replaceChildren();
+  if (app.approvals.length) {
+    const sec = el("div", {class: "app-sec"}, el("h3", {}, `Needs you (${app.approvals.length})`));
+    for (const a of app.approvals) {
+      const yes = el("button", {class: "small ok"}, ACTION_LABEL[a.action] ? "Yes, " + ACTION_LABEL[a.action].toLowerCase() : "Approve");
+      const no = el("button", {class: "small"}, "Not now");
+      yes.onclick = () => appDecide(a.id, true); no.onclick = () => appDecide(a.id, false);
+      sec.append(el("div", {class: "app-card needs"}, el("div", {}, a.summary.length > 220 ? a.summary.slice(0, 220) + "…" : a.summary),
+        el("div", {class: "meta"}, "Nothing leaves Exhale until you say so."), el("div", {class: "row-actions"}, yes, no)));
+    }
+    needs.append(sec);
+  }
+  const box = $("app-items"); box.replaceChildren();
+  if (!app.items.length) { box.append(el("p", {class: "empty", style: "text-align:center;margin-top:24px"}, "Nothing on your list yet.")); return; }
+  const groups = {};
+  for (const i of app.items) (groups[i.kind] ||= []).push(i);
+  for (const kind of Object.keys(KIND_LABEL)) {
+    const list = groups[kind]; if (!list) continue;
+    const sec = el("div", {class: "app-sec"}, el("h3", {}, KIND_LABEL[kind]));
+    if (kind === "grocery_item") {
+      const byHome = {}; for (const i of list) (byHome[i.household || "caregiver"] ||= []).push(i);
+      for (const [home, items] of Object.entries(byHome)) {
+        sec.append(el("div", {class: "app-card"}, el("div", {}, items.map(i => i.text).join(", ")),
+          el("div", {class: "meta"}, home === "parent" ? "Cart for Mom's place" : "Cart for your place",
+            el("span", {class: "status st-" + items[0].status}, statusText(items[0].status)))));
+      }
+    } else {
+      for (const i of list) {
+        const card = el("div", {class: "app-card"}, el("div", {}, i.text),
+          el("div", {class: "meta"}, i.when || "", el("span", {class: "status st-" + i.status}, statusText(i.status))));
+        if (i.detail) card.append(el("details", {}, el("summary", {}, "Read it"), el("pre", {}, i.detail)));
+        sec.append(card);
+      }
+    }
+    box.append(sec);
+  }
+}
+
+function statusText(s) {
+  return {waiting: "waiting for you", approved: "approved by you", declined: "not sent", done: "done",
+          "pre-approved": "pre-approved (standing)", "with our team": "with our team"}[s] || s;
+}
+
+async function appDecide(id, approve) {
+  const r = await call("decide", {id, approver: "caregiver", approve}); apply(r);
+  const rec = (r.audit.records || []).slice(-1)[0];
+  feedAdd([["Approval gate", r.error ? "Refused: " + r.error : `${approve ? "Approved" : "Declined"} by the caregiver, the named approver. Logged as audit record #${r.audit.records.length}.`, r.error ? "bad" : ""]], false);
+}
+
+let feedTimer = null;
+function feedAdd(rows, clear = true) {
+  const f = $("feed"); if (clear) f.replaceChildren(); else f.querySelector(".empty")?.remove();
+  clearTimeout(feedTimer);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let i = 0;
+  const step = () => {
+    if (i >= rows.length) return;
+    const [who, what, cls] = rows[i++];
+    f.append(el("li", {class: cls || ""}, el("span", {class: "who"}, who), el("div", {}, typeof what === "string" ? tokenized(what) : what)));
+    feedTimer = setTimeout(step, reduce ? 0 : 260);
+  };
+  step();
+}
+
+function feedFor(r) {
+  const rows = [];
+  rows.push(["pii-redact", r.tokens.length ? `${r.tokens.length} personal details replaced before any model saw them: ${r.tokens.join(" ")}` : "No personal details found."]);
+  rows.push(["safety-screen", r.safety.flags.length ? `Flagged: ${r.safety.flags.join(", ")}.` + (r.status === "blocked" ? " Stopped here: no agent runs, a person on the safety team is told, and the crisis line is shown at once." : " The logistics still go ahead; a person follows up.") : "Clear: no crisis, distress, medical question or injection.", r.status === "blocked" ? "bad" : (r.safety.flags.length ? "warn" : "")]);
+  for (const c of r.tool_calls || []) {
+    if (c.agent === "supervisor") { rows.push(["Supervisor", `Handed to ${c.tool.split(".")[1]}: "${c.args.text}"`]); continue; }
+    const name = c.agent[0].toUpperCase() + c.agent.slice(1);
+    if (c.decision === "denied") rows.push([name, `Tried ${c.tool}. Refused by policy: ${c.detail}`, "bad"]);
+    else if (c.decision === "pending") rows.push([name, `${c.tool} → drafted, held at a gate for the caregiver`, "warn"]);
+    else if (c.decision === "auto_standing") rows.push([name, `${c.tool} → covered by a standing approval`]);
+    else rows.push([name, `${c.tool} → ${c.detail}`]);
+  }
+  for (const s of (r.trace?.spans || [])) if (s.actor !== "Offload" && s.actor !== "Supervisor" && s.name.startsWith("part")) rows.push([s.actor, (s.attrs.result || "").replaceAll("_", " ") + (s.attrs.gate ? `, held at a gate for the ${s.attrs.approver.replace("_", " ")}` : ""), s.attrs.gate ? "warn" : ""]);
+  const last = (r.audit.records || []).slice(-1)[0];
+  rows.push(["Audit log", `${r.new_audit} records appended, tokens only. Chain ${r.audit.chain_ok ? "intact" : "BROKEN"}` + (last ? `, latest hash ${last.hash.slice(0, 12)}…` : "") + "."]);
+  return rows;
+}
+
+async function appRun() {
+  const text = $("app-input").value.trim(); if (!text) return;
+  $("app-run").disabled = true; $("app-run").textContent = "Taking it off your mind…";
+  try {
+    const r = await call("run", {text}); apply(r); renderRun(r);
+    const b = $("app-banner"); b.replaceChildren();
+    if (r.status === "blocked") b.append(el("div", {class: "banner crisis"}, el("strong", {}, "You don't have to carry this alone. "), (r.resources || []).join(" ") || "Someone from our team will reach out."));
+    else if (r.error) b.append(el("div", {class: "banner err"}, r.error));
+    else if (r.note) b.append(el("div", {class: "banner ok"}, r.note));
+    feedAdd(r.error ? [["Error", r.error, "bad"]] : feedFor(r));
+    $("app-input").value = "";
+  } finally { $("app-run").disabled = false; $("app-run").textContent = "Take it off my mind"; }
+}
+
 
 async function run() {
   const text = $("input").value.trim(); if (!text) return;
@@ -390,15 +544,20 @@ async function init() {
   const r = await call("init"); state = r;
   for (const s of r.samples) { const c = el("button", {class: "chip-btn"}, s.label); c.onclick = () => { $("input").value = s.text; }; $("samples").append(c); }
   $("input").value = r.samples[0].text;
+  for (const s of r.samples.slice(0, 5)) { const c = el("button", {class: "chip-btn"}, s.label); c.onclick = () => { $("app-input").value = s.text; }; $("app-samples").append(c); }
+  $("app-input").value = r.samples[0].text; renderApp();
+  $("app-time").textContent = new Date().toLocaleDateString(undefined, {weekday: "long"});
   renderAttacks(); renderQueue(); renderLog();
-  $("loading").hidden = true; $("tab-try").hidden = false; $("mode").classList.add("ready");
+  $("loading").hidden = true; $("tab-app").hidden = false; $("mode").classList.add("ready");
 }
 
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav.tabs button").forEach(x => x.setAttribute("aria-selected", String(x === b)));
-  for (const t of ["try", "red", "log"]) $("tab-" + t).hidden = t !== b.dataset.tab || !call;
+  for (const t of ["app", "try", "red", "log"]) $("tab-" + t).hidden = t !== b.dataset.tab || !call;
 });
 $("run").onclick = run;
+$("app-run").onclick = appRun;
+$("to-engineer").onclick = (e) => { e.preventDefault(); document.querySelector('nav.tabs button[data-tab="try"]').click(); };
 $("use-claude").onclick = () => { if ($("use-claude").getAttribute("aria-pressed") !== "true") { $("key-form").hidden = false; $("api-key").focus(); } };
 $("key-go").onclick = useClaude;
 $("use-offline").onclick = useOffline;
