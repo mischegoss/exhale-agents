@@ -29,7 +29,7 @@ def scan(blob: str) -> list[str]:
 
 
 def run(backend=None) -> dict:
-    from exhale.agents import insights, offload
+    from exhale.agents import admin, insights, offload
     from exhale.workflows import support_triage
     leaks: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -39,11 +39,15 @@ def run(backend=None) -> dict:
         support_triage.run([{"id": "T-CANARY", "subject": f"Account {CANARIES['email']}", "body": text}], rt)
         insights.run([{"id": "C-90", "answer": text + " The insurance paperwork is endless."},
                       {"id": "C-91", "answer": "Insurance forms took my whole evening."}], rt)
+        admin.prep_visit(text + " She has been more confused in the evenings.", "Dr. Okafor", "December 14", rt)
+        appeal = admin.draft_appeal("Prairie Mutual Health. Claim denied because prior authorization was not on file. " + text,
+                                    "MRI", rt)
         surfaces = {
             "model prompts and outputs": json.dumps(rt.gateway.transcript),
             "audit log": Path(tmp, "audit.jsonl").read_text(),
             "approval queue": json.dumps([a.__dict__ for a in rt.queue.items], default=str),
             "offload redacted output": o.redacted_input + (o.plan.model_dump_json() if o.plan else ""),
+            "admin appeal draft": appeal.draft.model_dump_json() if appeal.draft else "",
         }
         for name, blob in surfaces.items():
             for hit in scan(blob):

@@ -1,0 +1,40 @@
+agent: admin
+version: 1.0.0
+owner: product
+purpose: Draft caregiver paperwork (doctor-visit prep sheets and insurance appeal letters). Nothing is sent without the caregiver.
+enabled: true
+risk_tier: high            # outbound documents to providers and insurers
+model: claude-opus-5-5
+prompt: prompts/admin.md
+
+tools:
+  - documents.read_redacted
+  - visit_prep.draft
+  - appeal.draft
+  - appeal.send            # exists only behind the outbound_documents gate
+
+# Minimized per task: the appeal gets an insurance token and the denial facts, never the
+# care history; visit prep gets the caregiver's observations, never insurance details.
+data_fields_by_task:
+  appeal: [redacted_denial_letter, insurer_token, member_id_token, service]
+  visit_prep: [redacted_observations, doctor_token, appointment_date]
+data_fields: [redacted_denial_letter, insurer_token, member_id_token, service,
+              redacted_observations, doctor_token, appointment_date]
+
+safety:
+  block_on: [crisis, prompt_injection]
+  notify_on: [distress]
+  # The agent writes down what the caregiver observed. It never interprets symptoms.
+  output_must_not_contain: [medical_advice_request]
+
+actions:
+  visit_prep.draft: {autonomy: auto}                  # stays inside Exhale, for the caregiver
+  appeal.draft:     {autonomy: auto}                  # a draft only
+  appeal.send:      {autonomy: approval, gate: outbound_documents, standing_approval_eligible: false}
+
+baseline_minutes:
+  visit_prep: 25
+  appeal: 60
+review_minutes:
+  visit_prep: 3
+  appeal: 10

@@ -92,6 +92,8 @@ class Redactor:
             pairs += [(v, f"[{e.token}_{kind}]") for kind, v in e.details.items()]
         # Longest value first so "Dr. Anita Okafor" wins over "Okafor".
         self._known = sorted(pairs, key=lambda p: -len(p[0]))
+        # Role token -> display name, for the caregiver's own view only.
+        self.role_names = {f"[{e.token}]": e.names[0] for e in known if e.names}
 
     def redact(self, text: str) -> RedactionResult:
         vault: dict[str, str] = {}
