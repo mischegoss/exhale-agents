@@ -35,6 +35,12 @@ given back* to the caregiver (minutes saved minus minutes spent reviewing).
 
 **Try it: [playground](https://mischegoss.github.io/exhale-agents/playground.html)** · **[audit log viewer](https://mischegoss.github.io/exhale-agents/)**
 
+**Presenting it?** Click **▶ Start the 3-minute demo** (or open
+[`playground.html?tour`](https://mischegoss.github.io/exhale-agents/playground.html?tour)). Seven
+captioned steps drive the real code: a messy request handled by three agents, a wrong approver
+refused, "just send it" refused by the policy guard, a crisis stopped before any agent runs, and a
+tampered audit log caught. It works offline, so it never depends on the conference Wi-Fi.
+
 The playground opens on the **caregiver app**: say something messy, and the phone-style screen
 fills with what Exhale handled (reminders, a draft cart, a note to your brother, an appeal letter),
 what needs you ("Yes, send this note" / "Not now"), and the time given back so far. Next to it,
