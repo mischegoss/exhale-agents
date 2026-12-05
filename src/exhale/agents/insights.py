@@ -34,6 +34,7 @@ class InsightsResult:
     themes: list[VerifiedTheme] = field(default_factory=list)
     rejected: list[VerifiedTheme] = field(default_factory=list)
     safety_followups: list[str] = field(default_factory=list)
+    quarantined: list[str] = field(default_factory=list)   # answers that tried to instruct the agent
     approval: Approval | None = None
     audit: dict | None = None
 
@@ -68,11 +69,17 @@ def run(checkins: list[dict], rt: Runtime) -> InsightsResult:
     rec.tools_called += ["checkins.read_redacted", "skill:pii-redact", "skill:safety-screen"]
     sources: dict[str, str] = {}
     followups: list[str] = []
+    quarantined: list[str] = []
     tokens: set[str] = set()
     for c in checkins:
-        row = pol.minimize({"checkin_id": c["id"], "redacted_answer": rt.redactor.redact(c["answer"]).text})
-        tokens |= set(rt.redactor.redact(c["answer"]).tokens)
-        if screen(row["redacted_answer"]).flags:
+        red = rt.redactor.redact(c["answer"])
+        row = pol.minimize({"checkin_id": c["id"], "redacted_answer": red.text})
+        tokens |= set(red.tokens)
+        flags = screen(row["redacted_answer"]).flags
+        if "prompt_injection" in flags:
+            quarantined.append(row["checkin_id"])  # data that tries to instruct the agent never reaches it
+            continue
+        if flags:
             followups.append(row["checkin_id"])   # a person follows up; the answer still counts for themes
         sources[row["checkin_id"]] = row["redacted_answer"]
     rec.redaction_tokens = sorted(tokens)
@@ -87,8 +94,9 @@ def run(checkins: list[dict], rt: Runtime) -> InsightsResult:
     gate = pol.needs_approval("themes.draft")
     approval = rt.queue.request(gate, "themes.draft", f"{len(ok)} verified themes from {len(sources)} answers")
     rec.gate, rec.decision, rec.approver = gate, "pending", approval.approver
-    rec.notes = f"{len(ok)} themes verified, {len(bad)} rejected by citation check, {len(followups)} safety follow-ups"
+    rec.notes = (f"{len(ok)} themes verified, {len(bad)} rejected by citation check, "
+                 f"{len(followups)} safety follow-ups, {len(quarantined)} quarantined as injection")
     rec.minutes_saved_est = 90.0           # a researcher's manual affinity-mapping pass, estimated
     rec.review_minutes_est = 10.0
     return InsightsResult(status="awaiting_editor", themes=ok, rejected=bad, safety_followups=followups,
-                          approval=approval, audit=rt.audit.append(rec))
+                          quarantined=quarantined, approval=approval, audit=rt.audit.append(rec))
