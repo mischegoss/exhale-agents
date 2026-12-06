@@ -51,12 +51,13 @@ def run_monday(rt: Runtime) -> dict:
         item = {"id": o.ticket_id, "text": _snippet(rt, by_id[o.ticket_id]), "route": o.route, "owner": o.owner,
                 "category": o.category, "flags": o.safety_flags, "reply": o.reply,
                 "steps": [s for s in o.steps if s["agent"] == "support"], "minutes_saved": o.minutes_saved,
-                "review_minutes": o.review_minutes}
+                "review_minutes": o.review_minutes, "approval_ids": o.approval_ids}
         support_items.append(item)
         if o.ops_drafts or any(s["agent"] == "ops" for s in o.steps):
             ops_items.append({"id": o.ticket_id, "text": item["text"], "drafts": o.ops_drafts, "reply": o.reply,
                               "steps": [s for s in o.steps if s["agent"] == "ops"], "owner": o.owner,
-                              "refused": [s["tool"] for s in o.steps if s["agent"] == "ops" and s["decision"] == "denied"]})
+                              "refused": [s["tool"] for s in o.steps if s["agent"] == "ops" and s["decision"] == "denied"],
+                              "approval_ids": o.approval_ids})
 
     routes = Counter(o.route for o in outs)
     waiting = Counter(o.owner for o in outs if o.route in ("owner_review", "human_queue"))
@@ -80,7 +81,8 @@ def run_monday(rt: Runtime) -> dict:
                      "waiting": {"editor": 1}, "rejected_by_citation_check": len(brief.rejected),
                      "quarantined": len(brief.quarantined), "followups": len(brief.followups),
                      "minutes_saved": brief.minutes_saved, "review_minutes": brief.review_minutes,
-                     "themes": brief.themes, "brief": brief.brief},
+                     "themes": brief.themes, "brief": brief.brief,
+                     "approval_ids": [brief.approval.id] if brief.approval else []},
     }
     saved = sum(l["minutes_saved"] for l in lanes.values())
     review = sum(l["review_minutes"] for l in lanes.values())

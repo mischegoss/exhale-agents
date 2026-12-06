@@ -36,6 +36,7 @@ class TriageOutcome:
     resources: list[str] = field(default_factory=list)
     steps: list[dict] = field(default_factory=list)      # every tool call, tagged with the agent
     ops_drafts: list[dict] = field(default_factory=list)  # refund or deletion prepared for a person
+    approval_ids: list[str] = field(default_factory=list)  # what waits for a person, in the approval queue
     minutes_saved: float = 0.0
     review_minutes: float = 0.0
     audit: dict | None = None
@@ -106,6 +107,7 @@ def triage(ticket: dict, rt: Runtime) -> TriageOutcome:
         out.ops_drafts = o.drafts
         out.reply = o.reply or out.reply
         pending = [a for a in o.approvals if a.status == "pending"]
+        out.approval_ids = [a.id for a in pending]
         out.route, out.owner = "owner_review", pending[0].approver if pending else "support_lead"
         rec.gate, rec.decision, rec.approver = "account_changes", "pending", out.owner
         rec.tools_called.append("handoff.ops")
@@ -115,6 +117,7 @@ def triage(ticket: dict, rt: Runtime) -> TriageOutcome:
         gate = pol.needs_approval(action) if action else None
         if gate:
             a = rt.queue.request(gate, action, f"Ticket {ticket['id']}: {d.category}")
+            out.approval_ids = [a.id]
             out.route, out.owner = "owner_review", a.approver
             rec.gate, rec.decision, rec.approver = gate, "pending", a.approver
         else:

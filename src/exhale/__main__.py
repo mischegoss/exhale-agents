@@ -6,7 +6,7 @@
     python -m exhale handoff      # one messy request -> supervisor -> Offload, Admin, Support, with a trace
     python -m exhale triage       # ten support tickets through the triage workflow
     python -m exhale audit        # print and verify the audit log
-    python -m exhale serve        # the interactive playground at http://127.0.0.1:8000
+    python -m exhale serve        # the Monday demo at http://127.0.0.1:8000 (sandbox at /playground.html)
 """
 
 from __future__ import annotations
@@ -136,10 +136,11 @@ def serve(port: int = 8000) -> None:
     Set EXHALE_BACKEND=claude to run the agents on Claude instead of the offline stand-in."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-    from . import ROOT, playground
+    from . import ROOT, demo_api
     from .llm import DEFAULT_MODEL
 
-    page = (ROOT / "site_src" / "playground.html").read_text().encode()
+    pages = {p: (ROOT / "site_src" / f).read_text().encode()
+             for p, f in (("/", "monday.html"), ("/index.html", "monday.html"), ("/playground.html", "playground.html"))}
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str) -> None:
@@ -152,10 +153,10 @@ def serve(port: int = 8000) -> None:
 
         def do_GET(self):
             path = self.path.split("?")[0]
-            if path in ("/", "/playground.html"):
-                self._send(200, page, "text/html; charset=utf-8")
+            if path in pages:
+                self._send(200, pages[path], "text/html; charset=utf-8")
             elif path == "/api/ping":
-                name = json.loads(playground.handle(json.dumps({"op": "init"})))["backend"]
+                name = json.loads(demo_api.handle(json.dumps({"op": "info"})))["backend"]
                 self._send(200, json.dumps({"mode": "local", "backend": name, "model": DEFAULT_MODEL}).encode(), "application/json")
             else:
                 self._send(404, b"not found", "text/plain")
@@ -166,14 +167,14 @@ def serve(port: int = 8000) -> None:
             n = int(self.headers.get("Content-Length", 0))
             if n > 100_000:
                 return self._send(413, b"too large", "text/plain")
-            out = playground.handle(self.rfile.read(n).decode())
+            out = demo_api.handle(self.rfile.read(n).decode())
             self._send(200, out.encode(), "application/json")
 
         def log_message(self, fmt, *args):  # keep request bodies (caregiver text) out of the console
             pass
 
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"Exhale playground on http://127.0.0.1:{port}  (Ctrl+C to stop)")
+    print(f"Exhale Monday demo on http://127.0.0.1:{port}  (Ctrl+C to stop)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

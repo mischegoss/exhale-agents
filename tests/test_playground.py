@@ -63,7 +63,11 @@ def test_site_build_bundles_only_what_the_playground_needs(tmp_path):
     assert not any(n.startswith(("tests/", "reports/", "scripts/")) for n in names)
     worker = (tmp_path / "playground-worker.js").read_text()
     assert "__PYODIDE_URL__" not in worker and "cdn.jsdelivr.net/pyodide/v" in worker
+    assert "demo_api" in worker
     assert 'new Worker("playground-worker.js")' in (tmp_path / "playground.html").read_text()
+    index = (tmp_path / "index.html").read_text()
+    assert "Monday at Exhale" in index and 'new Worker("playground-worker.js")' in index
+    assert (tmp_path / "audit.html").exists()
 
 
 def test_caregiver_app_view(pg):
