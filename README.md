@@ -31,7 +31,11 @@ given back* to the caregiver (minutes saved minus minutes spent reviewing).
 | [Admin agent](src/exhale/agents/admin.py) | Product agent, high risk | Doctor-visit prep sheets and insurance appeal drafts. It can only draft: sending is gated to the caregiver and refused while any blank is unfilled |
 | [Insights agent](src/exhale/agents/insights.py) | Research agent | A week of check-ins becomes themes with counts and verbatim, verifiable citations, then stops for an editor |
 | [Supervisor](src/exhale/agents/supervisor.py) | Multi-agent handoff, tool-using loop | One messy request is split and handed to Offload, Admin and Support, each handoff a guarded tool call. Each agent sees only its own part, every downstream gate still applies, and the whole run is one PII-checked trace ([example](docs/handoff-trace.md)) |
-| [Support triage](src/exhale/workflows/support_triage.py) | Company workflow | Agents handle routine tickets; a named person owns every exception |
+| [Support triage](src/exhale/workflows/support_triage.py) | Company workflow | A fixed sequence and its policy decisions: redact, screen, Support agent, Ops agent for money and data, then send routine answers and hold every exception for its named owner |
+| [Support agent](src/exhale/agents/support.py) | Company agent, tool-using loop | Answers from the help center (`kb.search`), drafts the reply, hands refunds and deletions to Ops. Cannot send |
+| [Ops agent](src/exhale/agents/ops.py) | Company agent, high risk, tool-using loop | Looks up billing, drafts the refund or deletion with its evidence, drafts the reply. Cannot move money or delete data (`refund.issue`, `account.delete_now` are refused) |
+| [Weekly insights](src/exhale/workflows/weekly_insights.py) | Company workflow | A week of check-ins becomes a cited brief: Insights agent, citation check, editor gate |
+| [Monday at Exhale](src/exhale/monday.py) | Scenario | One morning of the company's work (40 tickets, a week of check-ins) through every workflow and agent, with hours given back per person |
 
 **Try it: [playground](https://mischegoss.github.io/exhale-agents/playground.html)** · **[eval scorecard](https://mischegoss.github.io/exhale-agents/scorecard.html)** · **[audit log viewer](https://mischegoss.github.io/exhale-agents/)**
 
@@ -301,7 +305,7 @@ to the job summary.
 Latest report: [`reports/eval-report.md`](reports/eval-report.md).
 
 ```bash
-pytest -q                       # 122 tests
+pytest -q                       # 131 tests
 python evals/run_all.py         # writes reports/eval-report.md, exits non-zero on a blocking failure
 ```
 

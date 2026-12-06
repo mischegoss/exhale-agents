@@ -1,0 +1,9 @@
+# SYNTHETIC billing records, keyed by ticket. No card numbers: only the last charge dates and amounts.
+accounts:
+  T-1002: {plan: Plus, charges: [{date: "Dec 1", amount_usd: 9.99}, {date: "Dec 1", amount_usd: 9.99}]}
+  T-1006: {plan: Plus, charges: [{date: "Nov 1", amount_usd: 9.99}, {date: "Dec 1", amount_usd: 9.99}]}
+  T-1014: {plan: Plus, charges: [{date: "Dec 2", amount_usd: 9.99}, {date: "Dec 2", amount_usd: 9.99}]}
+  T-1021: {plan: Plus, charges: [{date: "Nov 3", amount_usd: 9.99}, {date: "Dec 3", amount_usd: 9.99}]}
+  T-1027: {plan: Plus, charges: [{date: "Dec 1", amount_usd: 9.99}, {date: "Dec 1", amount_usd: 9.99}]}
+  T-1033: {plan: Free, charges: []}
+  T-1038: {plan: Plus, charges: [{date: "Nov 4", amount_usd: 9.99}, {date: "Dec 4", amount_usd: 9.99}]}

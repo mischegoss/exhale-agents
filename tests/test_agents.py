@@ -83,7 +83,9 @@ def test_every_triage_run_is_audited(rt):
     tickets = [{"id": f"T-{i}", "body": b} for i, b in enumerate(
         ["How do I add my sister?", "Refund please", "Should I stop her meds?"])]
     support_triage.run(tickets, rt)
-    assert len(rt.audit.records()) == 3 and rt.audit.verify()[0]
+    recs = rt.audit.records()
+    assert sum(r["agent"] == "support_triage" for r in recs) == 3 and rt.audit.verify()[0]
+    assert any(r["agent"] == "ops" for r in recs)          # the refund was prepared by Ops, and audited too
 
 
 def test_insights_quarantines_injected_answers(rt):

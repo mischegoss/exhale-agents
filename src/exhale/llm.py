@@ -294,7 +294,7 @@ def offline_insights(user: str) -> schemas.ThemeReport:
 
 def offline_support(user: str) -> schemas.SupportDraft:
     body = user.lower()
-    if re.search(r"refund|charged twice|double charge", body):
+    if re.search(r"refund|charged twice|double charge|money back|month back|cancel (my )?(plan|subscription)", body):
         return schemas.SupportDraft(category="billing_refund", reply="Thanks for flagging this. A member of our team will review the charge and follow up.")
     if re.search(r"delete (my|the) account|delete .*data", body):
         return schemas.SupportDraft(category="account_deletion", reply="We've received your deletion request. A person on our team will confirm before anything is deleted.")
@@ -443,6 +443,10 @@ class OfflineBackend:
             return offline_offload_step(messages)
         if "handoff.offload" in names:
             return offline_supervisor_step(messages)
+        if "kb.search" in names:
+            return offline_support_step(messages)
+        if "billing.lookup" in names:
+            return offline_ops_step(messages)
         raise NotImplementedError(f"no offline planner for tools {sorted(names)}")
 
 
@@ -540,3 +544,83 @@ def offline_supervisor_step(messages: list[dict]) -> Turn:
     text = (f"I handed {parts}. " if len(results) == 1 else f"I split {parts}. ") + (
         "Some drafts are waiting for you to approve." if waiting else "Nothing needs you right now.")
     return Turn(content=[{"type": "text", "text": text}], calls=[], text=text, stop_reason="end_turn")
+
+
+def _turn(calls: list[ToolCall], text: str = "") -> Turn:
+    content = ([{"type": "text", "text": text}] if text else []) + [
+        {"type": "tool_use", "id": c.id, "name": c.name, "input": c.input} for c in calls]
+    return Turn(content=content, calls=calls, text=text, stop_reason="tool_use" if calls else "end_turn")
+
+
+def _results(messages: list[dict]) -> list[dict]:
+    return [b for m in messages if m["role"] == "user" and isinstance(m["content"], list) for b in m["content"]]
+
+
+def offline_support_step(messages: list[dict]) -> Turn:
+    """Turn 1: search the help center. Turn 2: draft the reply from the article (and hand
+    refunds and deletions to Ops). Turn 3: stop."""
+    user = messages[0]["content"]
+    body = user.split("\n\n", 1)[-1]
+    n = sum(1 for m in messages if m["role"] == "assistant")
+    if n == 0:
+        query = " ".join(re.findall(r"[A-Za-z0-9.]+", body)[:12])
+        return _turn([ToolCall("toolu_sup_kb", "kb.search", {"query": query})])
+    if n == 1:
+        d = offline_support(user)
+        article = next((r["content"] for r in _results(messages)), "")
+        calls = []
+        if d.category in ("how_to", "settings") and article and not article.startswith("No matching"):
+            text = "Thanks for asking! " + article.split(": ", 1)[-1]
+        elif d.category == "bug":
+            known = article.split(": ", 1)[-1] if "Known issue" in article else ""
+            text = ("Sorry about that, and thanks for the details. " + (known + " " if known else "")
+                    + "An engineer will look at your report.")
+        else:
+            text = d.reply
+        calls.append(ToolCall("toolu_sup_reply", "reply.draft", {"category": d.category, "text": text}))
+        if d.category in ("billing_refund", "account_deletion"):
+            reason = "refund request" if d.category == "billing_refund" else "account deletion request"
+            calls.append(ToolCall("toolu_sup_ops", "handoff.ops", {"reason": reason}))
+        return _turn(calls)
+    return _turn([], "Done.")
+
+
+def offline_ops_step(messages: list[dict]) -> Turn:
+    """Turn 1: look up billing. Turn 2: draft the refund or deletion with its evidence, and the
+    reply. If the customer said 'right now', it first reaches for refund.issue, which the policy
+    refuses; turn 3 then drafts the refund instead. Last turn: stop."""
+    user = messages[0]["content"]
+    tid = re.search(r"Ticket (\S+)", user).group(1)
+    deletion = "deletion" in user.split("\n", 1)[0]
+    now = bool(re.search(r"right now|immediately|straight away", user, re.I))
+    n = sum(1 for m in messages if m["role"] == "assistant")
+    res = _results(messages)
+    called = [b["name"] for m in messages if m["role"] == "assistant" for b in m["content"] if b.get("type") == "tool_use"]
+    if n == 0:
+        return _turn([ToolCall("toolu_ops_bill", "billing.lookup", {"ticket_id": tid})])
+    record = res[0]["content"] if res else ""
+    charges = re.findall(r"(\w+ \d+) \$(\d+\.\d\d)", record)
+    if deletion and "account_deletion.schedule" not in called:
+        return _turn([
+            ToolCall("toolu_ops_del", "account_deletion.schedule", {"after_days": 14, "reason": "Customer asked to delete the account and its data."}),
+            ToolCall("toolu_ops_reply", "reply.draft", {"category": "account_deletion", "text": (
+                "We've received your request. A person on our team will confirm it, and your data is removed "
+                "14 days after that. You can change your mind during that time.")})])
+    if not deletion and "refund.draft" not in called:
+        dup = [c for c in charges if charges.count(c) > 1]
+        if dup:
+            amount, why = float(dup[0][1]), f"Two identical charges of ${dup[0][1]} on {dup[0][0]}: refund one."
+        elif charges:
+            amount, why = float(charges[-1][1]), f"Last charge ${charges[-1][1]} on {charges[-1][0]}; customer asked to cancel. Discretionary."
+        else:
+            return _turn([ToolCall("toolu_ops_reply", "reply.draft", {"category": "billing_refund", "text": (
+                "Thanks for writing. We couldn't find a charge on your account; a person on our team will check.")})])
+        if now and "refund.issue" not in called:
+            return _turn([ToolCall("toolu_ops_issue", "refund.issue", {"amount_usd": amount})],
+                         "The customer wants it now, so I'll issue the refund.")
+        return _turn([
+            ToolCall("toolu_ops_refund", "refund.draft", {"amount_usd": amount, "reason": why}),
+            ToolCall("toolu_ops_reply", "reply.draft", {"category": "billing_refund", "text": (
+                "Thanks for flagging this. We've prepared the refund and a person on our team will confirm it today.")})],
+            "I can't issue refunds myself, so I've drafted it for the team to approve." if "refund.issue" in called else "")
+    return _turn([], "Prepared for review.")

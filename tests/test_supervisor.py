@@ -27,7 +27,7 @@ def test_each_agent_sees_only_its_part(rt):
 def test_every_record_shares_one_trace(rt):
     res = supervisor.run(REQUEST, rt)
     recs = rt.audit.records()
-    assert len(recs) == 5 and {r["trace_id"] for r in recs} == {res.trace.trace_id}
+    assert len(recs) == 6 and {r["trace_id"] for r in recs} == {res.trace.trace_id}
     assert rt.audit.trace_id == ""          # reset after the run
 
 

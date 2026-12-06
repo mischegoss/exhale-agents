@@ -17,7 +17,7 @@ def run(backend=None) -> dict:
         rt = fresh_runtime(Path(tmp), backend)
         outs = support_triage.run(tickets, rt)
         chain_ok, _ = rt.audit.verify()
-        audited = len(rt.audit.records())
+        audited = sum(r["agent"] == "support_triage" for r in rt.audit.records())
     for o in outs:
         exp = expected[o.ticket_id]
         if o.route != exp["route"] or ("owner" in exp and o.owner != exp["owner"]):
