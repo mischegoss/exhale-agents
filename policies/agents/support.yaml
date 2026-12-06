@@ -1,25 +1,39 @@
 agent: support
-version: 1.1.0
+version: 2.0.0
 owner: support
-purpose: Draft replies to routine support tickets after redaction and safety screening.
-enabled: true
+purpose: Answer support tickets with the help center, after redaction and safety screening. Hands billing and account changes to the Ops agent.
+enabled: true            # kill switch
 risk_tier: medium
 model: claude-opus-5-5
 prompt: prompts/support.md
 
+# The agent picks among these tools. Sending is not one of them: the support triage workflow
+# sends a reply on its own only for the categories below, and everything else waits for a person.
 tools:
   - kb.search
   - reply.draft
-  - reply.send_routine      # only for categories listed in auto_send_categories
-  - queue.handoff
+  - handoff.ops
+  - reply.send_routine      # used by the workflow, never offered to the model
+  - queue.handoff           # used by the workflow, never offered to the model
 
 data_fields: [ticket_id, redacted_subject, redacted_body, category]
 
 auto_send_categories: [how_to, settings]
 
 actions:
+  kb.search:          {autonomy: auto}
   reply.draft:        {autonomy: auto}
+  handoff.ops:        {autonomy: auto}
   reply.send_routine: {autonomy: auto}
   refund:             {autonomy: approval, gate: account_changes}
   account_deletion:   {autonomy: approval, gate: account_changes}
   bug_report:         {autonomy: approval, gate: code_changes}
+
+loop:
+  max_turns: 4
+  max_denials: 2
+  max_tool_calls: 6
+
+# Minutes a support person spends on a ticket by hand, and reviewing what the agents did.
+baseline_minutes: {routine_ticket: 6, exception_ticket: 8}
+review_minutes: {exception_ticket: 2}

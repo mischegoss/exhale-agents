@@ -1,0 +1,42 @@
+# SYNTHETIC help-center articles for the fictional Exhale app. The Support agent can search these.
+articles:
+  - id: KB-01
+    title: Invite someone to your care circle
+    keywords: [care circle, invite, add, brother, sister, family, share tasks]
+    body: Open Care circle, tap Invite, and enter their email. They see shared tasks only, never health notes, unless you share a specific item.
+  - id: KB-02
+    title: Change when your daily digest arrives
+    keywords: [digest, morning, time, schedule, notification time]
+    body: Go to Settings > Daily digest > Delivery time and pick any time. It applies from tomorrow.
+  - id: KB-03
+    title: Export or print your task list
+    keywords: [export, pdf, print, share list]
+    body: Open Tasks, tap Share, then PDF. You can print it or send it from your phone.
+  - id: KB-04
+    title: Notifications and quiet hours
+    keywords: [notifications, quiet hours, too many, mute, alerts]
+    body: Settings > Notifications lets you turn off any type, and Quiet hours mutes everything overnight.
+  - id: KB-05
+    title: Reset your password
+    keywords: [password, reset, log in, login, locked out, sign in]
+    body: On the sign-in screen tap Forgot password. The reset link is valid for 30 minutes.
+  - id: KB-06
+    title: Plans and billing
+    keywords: [plan, plus, billing, charge, price, upgrade, downgrade, invoice, receipt]
+    body: Plus is $9.99 a month. Receipts are under Settings > Billing. Our team reviews every refund request by hand.
+  - id: KB-07
+    title: Deleting your account
+    keywords: [delete, deletion, close account, remove data, erase]
+    body: A person on our team confirms every deletion. Data is removed 14 days after confirmation, and you can cancel during that window.
+  - id: KB-08
+    title: Known issue - Android grocery list
+    keywords: [android, crash, grocery list, 2.3.1]
+    body: Version 2.3.1 can crash when opening the grocery list on some Android phones. A fix ships in 2.3.2.
+  - id: KB-09
+    title: Use Exhale with a shared family account
+    keywords: [shared account, two caregivers, co-caregiver, switch profile]
+    body: Each caregiver should have their own login. Add the other person to your care circle and share the tasks you both handle.
+  - id: KB-10
+    title: Voice notes
+    keywords: [voice note, record, microphone, dictate, talk]
+    body: Tap the microphone on the home screen and talk. Exhale turns it into tasks; you review anything before it is sent.

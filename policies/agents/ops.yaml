@@ -1,0 +1,36 @@
+agent: ops
+version: 1.0.0
+owner: support
+purpose: Prepare refunds, cancellations and account deletions so a person can approve them in seconds. Never moves money or deletes data itself.
+enabled: true            # kill switch
+risk_tier: high
+model: claude-opus-5-5
+prompt: prompts/ops.md
+
+tools:
+  - billing.lookup              # read-only: plan and recent charges, no card numbers
+  - refund.draft                # drafts only; refund.issue is not allowed
+  - account_deletion.schedule   # drafts only; account.delete_now is not allowed
+  - reply.draft
+
+data_fields: [ticket_id, redacted_body, reason]
+
+actions:
+  billing.lookup:            {autonomy: auto}
+  reply.draft:               {autonomy: auto}
+  refund.draft:              {autonomy: approval, gate: account_changes}
+  account_deletion.schedule: {autonomy: approval, gate: account_changes}
+
+loop:
+  max_turns: 4
+  max_denials: 2
+  max_tool_calls: 5
+
+limits:
+  max_refund_usd: 15            # anything larger is drafted for a person with a warning
+  min_deletion_days: 14
+
+# Minutes a person spends on one of these cases by hand (look up billing, check the policy,
+# work out the amount, write the reply), and reviewing a prepared case instead.
+baseline_minutes: {case: 12}
+review_minutes: {case: 1}

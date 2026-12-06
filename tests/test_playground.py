@@ -30,7 +30,7 @@ def test_run_returns_every_stage_without_raw_pii_outside_caregiver_view(pg):
     for raw in ("Prairie Mutual", "Tomas", "Lakeview", "Mom's"):
         assert raw not in reviewer_view
     assert "Lakeview Pharmacy" in out["caregiver_view"]
-    assert out["audit"]["chain_ok"] and out["new_audit"] == 5
+    assert out["audit"]["chain_ok"] and out["new_audit"] == 6
 
 
 def test_wrong_approver_is_refused_and_audited(pg):

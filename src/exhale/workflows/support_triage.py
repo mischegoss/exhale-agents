@@ -1,7 +1,12 @@
 """Support triage workflow: a fixed sequence, not an agent.
 
-ticket in -> pii-redact -> safety-screen -> (flagged? person) -> Support agent drafts
--> routine categories send, everything else waits for its named owner -> audit.
+ticket in -> pii-redact (skill) -> safety-screen (skill) -> flagged? a person
+  -> Support agent (tool loop: help center, draft reply, hand off)
+  -> refunds and deletions: Ops agent (tool loop: billing lookup, drafts) -> account_changes gate
+  -> routine categories are sent; everything else waits for its named owner -> audit.
+
+The workflow is the fixed sequence and the policy decisions. The agents choose tools inside
+their step, but never what happens next: that is decided here, by policy.
 
 Agents do the routine work; a named person owns every exception.
 """
@@ -15,7 +20,7 @@ from ..llm import ModelRefused
 from ..policy import agent_policy, safety_policy
 from ..runtime import SKILL_VERSIONS, Runtime
 from ..skills.safety_screen import screen
-from ..agents import support
+from ..agents import ops, support
 
 CATEGORY_TO_ACTION = {"billing_refund": "refund", "account_deletion": "account_deletion", "bug": "bug_report"}
 
@@ -29,6 +34,10 @@ class TriageOutcome:
     safety_flags: list[str] = field(default_factory=list)
     reply: str | None = None           # redacted; detokenized only when shown to that customer
     resources: list[str] = field(default_factory=list)
+    steps: list[dict] = field(default_factory=list)      # every tool call, tagged with the agent
+    ops_drafts: list[dict] = field(default_factory=list)  # refund or deletion prepared for a person
+    minutes_saved: float = 0.0
+    review_minutes: float = 0.0
     audit: dict | None = None
 
 
@@ -69,23 +78,38 @@ def triage(ticket: dict, rt: Runtime) -> TriageOutcome:
         out.audit = rt.audit.append(rec)
         return out
 
-    # 3. Support agent drafts
+    # 3. Support agent: chooses its tools inside this step
+    toks = set(subj.tokens) | set(body.tokens)
     try:
-        d = support.draft(ticket["id"], subj.text, body.text, rt)
+        sr = support.run(ticket["id"], subj.text, body.text, rt, toks)
     except ModelRefused as e:
         rec.decision, rec.approver, rec.notes = "handed_off", "support_lead", f"{rec.notes}; {e}"
         out.owner = "support_lead"
         out.audit = rt.audit.append(rec)
         return out
-    rec.tools_called += [f"model:{rec.model}", "kb.search", "reply.draft"]
+    d = sr.draft
+    rec.tools_called += [f"model:{rec.model}"] + list(dict.fromkeys(s_["tool"] for s_ in sr.steps if s_["decision"] != "denied"))
+    rec.denied_tools, rec.loop_turns = sr.denied, sr.turns
+    out.steps = [{**s_, "agent": "support"} for s_ in sr.steps]
     out.category, out.reply = d.category, d.reply
+    base, review = pol.raw["baseline_minutes"], pol.raw["review_minutes"]
 
-    # 4. Route by policy
+    # 4. Route by policy, not by the agent
     if d.category in pol.raw["auto_send_categories"]:
         pol.require_tool("reply.send_routine")
         rec.tools_called.append("reply.send_routine")
         out.route, rec.decision = "auto_sent", "auto"
-        rec.minutes_saved_est = 6.0
+        out.minutes_saved = base["routine_ticket"]
+    elif d.category in ("billing_refund", "account_deletion") or sr.ops_reason:
+        o = ops.run(ticket["id"], body.text, sr.ops_reason or d.category.replace("_", " "), rt, toks)
+        out.steps += [{**s_, "agent": "ops"} for s_ in o.steps]
+        out.ops_drafts = o.drafts
+        out.reply = o.reply or out.reply
+        pending = [a for a in o.approvals if a.status == "pending"]
+        out.route, out.owner = "owner_review", pending[0].approver if pending else "support_lead"
+        rec.gate, rec.decision, rec.approver = "account_changes", "pending", out.owner
+        rec.tools_called.append("handoff.ops")
+        out.minutes_saved, out.review_minutes = o.minutes_saved, o.review_minutes
     else:
         action = CATEGORY_TO_ACTION.get(d.category)
         gate = pol.needs_approval(action) if action else None
@@ -97,7 +121,8 @@ def triage(ticket: dict, rt: Runtime) -> TriageOutcome:
             out.route, out.owner = "human_queue", "support_lead"
             rec.decision, rec.approver = "handed_off", "support_lead"
         rec.tools_called.append("queue.handoff")
-        rec.minutes_saved_est, rec.review_minutes_est = 4.0, 1.0
+        out.minutes_saved, out.review_minutes = base["exception_ticket"], review["exception_ticket"]
+    rec.minutes_saved_est, rec.review_minutes_est = out.minutes_saved, out.review_minutes
     out.audit = rt.audit.append(rec)
     return out
 
