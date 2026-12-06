@@ -71,4 +71,8 @@ class Runtime:
 
     def model_label(self, model: str) -> str:
         """What actually answered: the policy's model on the live backend, else the stand-in."""
-        return model if self.backend.name == "claude" else f"offline-stand-in (policy model: {model})"
+        if self.backend.name == "claude":
+            return model
+        if self.backend.name == "replay":
+            return f"{model} (recorded run, replayed)"   # no date here: the PII check reads dates as birthdays
+        return f"offline-stand-in (policy model: {model})"

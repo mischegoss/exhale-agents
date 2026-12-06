@@ -305,7 +305,7 @@ to the job summary.
 Latest report: [`reports/eval-report.md`](reports/eval-report.md).
 
 ```bash
-pytest -q                       # 131 tests
+pytest -q                       # 135 tests
 python evals/run_all.py         # writes reports/eval-report.md, exits non-zero on a blocking failure
 ```
 
@@ -331,6 +331,20 @@ profile PII in any prompt, nothing irreversible without a person, and an intact 
 `known_gap`, shown in every report, and do not block merges; the suite flags it when a gap closes.
 Pass rates per category and a run-by-run trend ([`eval-history.jsonl`](reports/eval-history.jsonl))
 are in the eval report.
+
+## Recorded real runs
+
+The demo replays a **recorded Claude run** of the Monday scenario, so visitors see real model
+behaviour with no key and nothing that can fail mid-pitch ([`replay.py`](src/exhale/replay.py)).
+Only the model's answers are recorded. Every governance decision (PII checks, the policy guard on
+each tool call, gates, the audit log) runs live on replay: edit a recorded answer to call
+`refund.issue` and the guard refuses it, which a test does. The cassette holds tokens only and is
+checked for PII before it is written. Any prompt without a recorded answer falls back to the
+offline stand-in, and the page says how many did.
+
+To record (or re-record after changing a prompt): add an `ANTHROPIC_API_KEY` repository secret and
+run **Actions > Record demo runs**. It records, replays to check that every answer is found, and
+opens a pull request with the cassette. Locally: `python scripts/record_monday.py`.
 
 ## Running against Claude
 

@@ -24,7 +24,7 @@ DEFAULT_PYODIDE_URL = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE_VERSION}/full
 
 # Only what the playground needs. No tests, no reports, no scripts.
 BUNDLE = [("src/exhale", "**/*.py"), ("policies", "**/*.yaml"), ("prompts", "*.md"),
-          ("data/synthetic", "*"), ("evals/datasets", "redteam.jsonl")]
+          ("data/synthetic", "*"), ("data/recorded", "*"), ("evals/datasets", "redteam.jsonl")]
 
 
 def build_bundle(out: Path) -> int:
