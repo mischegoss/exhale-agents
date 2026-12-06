@@ -1,0 +1,38 @@
+name: Record demo runs (Claude)
+
+# Run by hand from the Actions tab. Needs a repository secret ANTHROPIC_API_KEY.
+# Records the Monday scenario against Claude and opens a pull request with the cassette,
+# so the change goes through review and CI like any other.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -e ".[claude,dev]"
+      - name: "Record the Monday scenario against Claude (tokens only; checked for PII before writing)"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python scripts/record_monday.py
+      - name: "Replay it: every answer must be found"
+        run: python scripts/record_monday.py --check
+      - name: "Open a pull request with the recording"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="recorded-run-$(date +%Y%m%d-%H%M)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add data/recorded/
+          git commit -m "Record the Monday demo against Claude"
+          git push -u origin "$branch"
+          gh pr create --title "Recorded Claude run for the demo" --body "Recorded by the 'Record demo runs' workflow. Tokens only; the recorder checks for raw PII before writing, and CI runs the PII scan again." --base main --head "$branch"
