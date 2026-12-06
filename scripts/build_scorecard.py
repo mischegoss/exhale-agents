@@ -123,7 +123,7 @@ TEMPLATE = """<!DOCTYPE html>
   a {{ color:var(--series); }}
 </style></head>
 <body><main>
-<nav><a href="playground.html">Playground</a><a href="index.html">Audit log viewer</a><a href="https://github.com/mischegoss/exhale-agents">Source</a></nav>
+<nav><a href="index.html">Monday at Exhale</a><a href="playground.html">Sandbox</a><a href="audit.html">Audit log viewer</a><a href="https://github.com/mischegoss/exhale-agents">Source</a></nav>
 <h1>Exhale eval scorecard</h1>
 <div class="meta">Commit <span class="mono">{commit}</span> · backend <strong>{backend}</strong> · {generated}. Every pull request runs this suite, and a blocking failure stops the merge.</div>
 <p class="help">{backend_note}</p>

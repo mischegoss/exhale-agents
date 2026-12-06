@@ -2,7 +2,7 @@
 """Build the audit log viewer: one self-contained HTML page (no external scripts, no network)
 from a real audit log produced by running every agent on the synthetic data.
 
-    python scripts/build_audit_viewer.py            # writes site/index.html
+    python scripts/build_audit_viewer.py            # writes site/audit.html
     python scripts/build_audit_viewer.py --log runs/audit.jsonl
 
 The page re-computes every SHA-256 in the browser, so a reader can check the hash chain
@@ -51,7 +51,7 @@ def build(log_path: Path, out: Path) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--log", type=Path, help="existing audit log; default runs a fresh demo day")
-    ap.add_argument("--out", type=Path, default=ROOT / "site" / "index.html")
+    ap.add_argument("--out", type=Path, default=ROOT / "site" / "audit.html")
     args = ap.parse_args()
     log = args.log
     if log is None:

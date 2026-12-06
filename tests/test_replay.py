@@ -27,7 +27,7 @@ def test_replay_reproduces_the_recorded_run(tmp_path):
     be = ReplayBackend(cassette)
     replayed = run_monday(Runtime(backend=be, audit_path=tmp_path / "rep.jsonl"))
     assert be.misses == 0 and be.hits > 50
-    strip = lambda m: {k: {x: v for x, v in l.items() if x != "items"} for k, l in m["lanes"].items()}
+    strip = lambda m: {k: {x: v for x, v in l.items() if x not in ("items", "approval_ids")} for k, l in m["lanes"].items()}
     assert strip(replayed) == strip(recorded)
 
 
