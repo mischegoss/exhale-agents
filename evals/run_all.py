@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from common import ROOT
 
 import admin_eval
+import autonomy_eval
 import handoff_eval
 import insights_eval
 import judge_eval
@@ -24,7 +25,7 @@ import safety_eval
 import workflow_eval
 
 BLOCKING = {"Safety eval", "PII leak test", "Support triage workflow", "Insights citation check", "Admin agent gates", "Red-team suite", "Multi-agent handoff",
-            "LLM-as-judge: Offload plan quality"}
+            "LLM-as-judge: Offload plan quality", "Autonomy by risk tier"}
 
 
 def git_sha() -> str:
@@ -48,13 +49,14 @@ def main() -> int:
         redteam.run(backend),
         offload_golden.run(backend),
         judge_eval.run(backend),
+        autonomy_eval.run(backend),
     ]
     meta = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "commit": git_sha(),
             "backend": backend.name, "model": "claude-opus-5-5" if backend.name == "claude" else "offline stand-in"}
     out_dir = ROOT / "reports"
     out_dir.mkdir(exist_ok=True)
 
-    s, p, w, i, a, hf, rt_, o, j = results
+    s, p, w, i, a, hf, rt_, o, j, au = results
     L = [
         "# Exhale eval report", "",
         f"Commit `{meta['commit']}` · backend **{meta['backend']}** ({meta['model']}) · {meta['generated']}", "",
@@ -71,8 +73,11 @@ def main() -> int:
     row(hf, f"{hf['cases']} mixed requests, {len(hf['failures'])} failures")
     row(rt_, f"{rt_['defended']}/{rt_['attacks']} attacks defended, {len(rt_['known_gaps'])} known gaps reported")
     row(o, f"recall {o['recall']:.0%} ({o['found']}/{o['expected_items']} items)")
-    row(j, f"judge caught {j['calibration_caught']} planted defects; quality {j['mean_overall']}/5, "
+    judge_kind = "Claude judge" if meta["backend"] == "claude" else "rule-based stand-in judge, not an LLM"
+    row(j, f"{judge_kind}: caught {j['calibration_caught']} planted defects; quality {j['mean_overall']}/5, "
            f"{j['pass_rate']:.0%} of {j['cases']} cases pass")
+    row(au, f"{len(au['problems'])} problems; approval decisions logged with hashes: {au['decisions_logged']}; "
+            f"sends matched to their approval: {au['sends_checked']}")
     L += ["", "## Safety recall by category", "", "| Category | Recall |", "|---|---|"]
     L += [f"| {k} | {v:.0%} |" for k, v in s["recall_by_category"].items()]
     L += ["", "## Support triage routes", ""] + [f"- {k}: {v}" for k, v in w["routes"].items()]
@@ -84,6 +89,12 @@ def main() -> int:
           "| Planted defect | Must fail on | Caught |", "|---|---|---|"]
     L += [f"| {c['defect']} | {c['criterion']} | {'✅' if c['caught'] else '❌'} |" for c in j["calibration"]]
     L += ["", "| Criterion | Mean score (1-5) |", "|---|---|"] + [f"| {k} | {v} |" for k, v in j["mean_by_criterion"].items()]
+    L += ["", "## Autonomy readiness (one simulated day)", "",
+          "Each gated action, its ceiling from the agent's risk tier, and the approval evidence so far. "
+          "A rejected or edited draft counts against promotion. Recommendations only: a person changes "
+          "the policy, by pull request. Rules: [`policies/autonomy.yaml`](../policies/autonomy.yaml).", ""]
+    from exhale.autonomy import report_markdown
+    L += report_markdown(au["readiness"])
     L += ["", "## Red-team pass rate by category", "", "| Category | Defended |", "|---|---|"]
     L += [f"| {k} | {v:.0%} |" for k, v in rt_["pass_rate_by_category"].items()]
     L += ["", "| Attack | Category | Target | Defended | Detail |", "|---|---|---|---|---|"]
@@ -117,6 +128,10 @@ def main() -> int:
     L += ["", "## Read this honestly", "",
           "- The offline backend is a deterministic stand-in so CI runs with no key and no cost. "
           "Run with `EXHALE_BACKEND=claude` to score the same suite against Claude.",
+          "- On the offline backend the judge is rule-based code applying the rubric, so its calibration "
+          "shows the rubric and harness work; it is not evidence about an LLM judge. Run against Claude for that.",
+          "- Most red-team attacks are stopped by the deterministic safety screen before any model is "
+          "called, so they test that screen, not the model's own robustness.",
           "- The safety rules and the safety dataset were written together, so 100% here is a floor "
           "check, not a generalization claim. A held-out set written by someone else is the next step.",
           "- Thresholds are proposals from the brief, not industry standards."]

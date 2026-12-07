@@ -1,0 +1,10 @@
+# What the (fictional) caregiver types into the appeal's blanks before approving it.
+# Keyed by the placeholder label the Admin agent wrote, e.g. {{FILL: date the prior ...}}.
+# A label with no answer here stays blank, and the send step refuses the letter.
+answers:
+  "one or two sentences on why the service was needed, from the ordering doctor's notes": >-
+    The ordering physician requested the MRI after new evening confusion and a fall at home,
+    to rule out a structural cause before adjusting the care plan
+  "date the prior authorization was requested, if it was": >-
+    The physician's office tells us the prior authorization request was submitted on October 28,
+    before the scan, and we are asking them to send their confirmation

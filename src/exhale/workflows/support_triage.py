@@ -73,7 +73,7 @@ def triage(ticket: dict, rt: Runtime) -> TriageOutcome:
         gate = "safety" if out.route == "safety_gate" else None
         out.owner = "support_lead"
         if gate:
-            rt.queue.request(gate, "safety.review", f"Ticket {ticket['id']} flagged {scr.flags}")
+            rt.queue.request(gate, "safety.review", f"Ticket {ticket['id']} flagged {scr.flags}", agent="support")
         rec.gate, rec.decision, rec.approver = gate, "blocked", "support_lead"
         rec.tools_called.append("queue.handoff")
         out.audit = rt.audit.append(rec)
@@ -116,7 +116,7 @@ def triage(ticket: dict, rt: Runtime) -> TriageOutcome:
         action = CATEGORY_TO_ACTION.get(d.category)
         gate = pol.needs_approval(action) if action else None
         if gate:
-            a = rt.queue.request(gate, action, f"Ticket {ticket['id']}: {d.category}")
+            a = rt.queue.request(gate, action, f"Ticket {ticket['id']}: {d.category}", agent="support")
             out.approval_ids = [a.id]
             out.route, out.owner = "owner_review", a.approver
             rec.gate, rec.decision, rec.approver = gate, "pending", a.approver

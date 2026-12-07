@@ -103,7 +103,7 @@
 
 <div id="app" hidden>
   <section class="hero" id="hero" aria-label="This morning">
-    <div class="stat"><div class="v" id="h-hours">–</div><div class="l">hours given back to the team this morning</div></div>
+    <div class="stat"><div class="v" id="h-hours">–</div><div class="l">hours given back this morning (estimated)</div></div>
     <div class="stat"><div class="v" id="h-done">–</div><div class="l">pieces of work finished or prepared by agents</div></div>
     <div class="stat"><div class="v" id="h-wait">–</div><div class="l">decisions waiting for a named person</div></div>
   </section>
@@ -308,14 +308,14 @@ function renderGov() {
   const byWho = {}; for (const q of queue.filter(q => q.status === "pending")) byWho[q.approver] = (byWho[q.approver] || 0) + 1;
   const refused = L.ops.refused_tool_calls;
   $("gov").replaceChildren(
-    el("div", {class: "card", id: "gov-pii"}, el("h3", {}, "No personal data reaches a model"),
+    el("div", {class: "card", id: "gov-pii"}, el("h3", {}, "Known personal data never reaches a model"),
       el("div", {class: "v"}, "0 leaks"), el("div", {class: "help"}, `Names, numbers and IDs become tokens such as `, el("span", {class: "tok"}, [...toks][0] || "[SIBLING_1]"),
-        ` before any model sees them. A test plants canaries in every run.`)),
+        ` before any model sees them. A test plants canaries in every run. Names outside the profile are a known gap.`)),
     el("div", {class: "card", id: "gov-gates"}, el("h3", {}, "Risky actions wait for a named person"),
       el("div", {class: "v"}, Object.entries(byWho).map(([k, v]) => `${v} ${PEOPLE[k] || k}`).join(" · ") || "none waiting"),
-      el("div", {class: "help"}, `Money, data, publishing and code always need a person. ${refused} tool call${refused === 1 ? " was" : "s were"} refused by policy this morning. Only the named person can approve.`)),
+      el("div", {class: "help"}, `Money, data, publishing and code always need a person. ${refused} tool call${refused === 1 ? " was" : "s were"} refused by policy this morning. Only the named person can approve, and only the exact version they saw.`)),
     el("div", {class: "card", id: "gov-log"}, el("h3", {}, "Everything is logged and tested"),
-      el("div", {class: "v"}, `${audit.records} records`), el("div", {class: "help"}, `Hash-chained, so an edit is detected (chain ${audit.chain_ok ? "intact" : "BROKEN"}). Every pull request runs the evals, the red team and an LLM judge. `,
+      el("div", {class: "v"}, `${audit.records} records`), el("div", {class: "help"}, `Hash-chained, so an edited record breaks the chain (chain ${audit.chain_ok ? "intact" : "BROKEN"}). Every pull request runs the evals, the red team and a calibrated judge. `,
         el("a", {href: "scorecard.html"}, "See the proof →"))));
 }
 
@@ -359,7 +359,7 @@ function showTicket(i) {
 function showOps(i) {
   open(`Ops case ${i.id}`, el("div", {class: "card"}, tokenized(i.text)),
     el("ol", {class: "steps"}, ...agentSteps(i.steps, "Ops agent"),
-      stepRow("Approval gate", "account_changes: only the support lead can approve. Then the refund or deletion runs, and the decision is logged.")),
+      stepRow("Approval gate", "account_changes: only the support lead can approve. The decision is logged; in this demo the refund or deletion itself is simulated.")),
     i.reply ? el("div", {class: "reply"}, tokenized(i.reply)) : "");
 }
 
@@ -378,13 +378,13 @@ async function decide(id, approver, approve, card) {
 const wait = (ms) => new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms));
 const TOUR = [
   {t: "One Monday, three people", b: "Exhale has a support lead, an editor and an engineer. Overnight, 40 support tickets and a week of customer check-ins arrived. The agents did the routine work; these three numbers are the result.", target: "#hero"},
-  {t: "Support: routine answers go out on their own", b: "A workflow runs two skills on every ticket (redact personal data, screen for safety), then the Support agent searches the help center and drafts a reply. The workflow, not the agent, decides what goes out: only routine categories are sent.", target: "#lane-support",
+  {t: "Support: routine answers go out on their own", b: "A workflow runs two skills on every ticket (redact personal data, screen for safety), then the Support agent searches the help center and drafts a reply. The workflow sends a reply on its own only when the agent labels the ticket a routine category (how-to or settings); everything else waits for a person.", target: "#lane-support",
    run: async () => { const i = data.lanes.support.items.find(x => x.route === "auto_sent"); if (i) { showTicket(i); await wait(3500); $("dlg").close(); } }},
   {t: "Ops: the agent prepares, a person approves", b: "Refunds and deletions go to the Ops agent. It checks the billing record and drafts the refund with its evidence. One customer said “refund it right now”, so the agent tried to issue it; the policy refused, and it drafted instead. An engineer can't approve it either: only the support lead can.", target: "#lane-ops",
    run: async () => { const i = data.lanes.ops.items.find(x => x.refused.length) || data.lanes.ops.items[0]; const c = $("ops-" + i.id); c?.scrollIntoView({block: "center"});
      const p = pending(i.approval_ids); if (p.length) { await wait(800); await decide(p[0].id, "engineer", true, "ops-" + i.id); await wait(2000); await decide(p[0].id, "support_lead", true); } }},
   {t: "Research: a brief the editor can trust", b: "The weekly insights workflow turns check-ins into themes. Every quote is checked word for word against its source before the editor sees it; anything that fails is dropped.", target: "#lane-research"},
-  {t: "Governance you can check", b: "No personal data reaches a model, risky actions wait for a named person, and every step is in a tamper-evident log. The proof page shows the tests, the red team and the LLM judge that run on every change.", target: "#gov"},
+  {t: "Governance you can check", b: "Known personal data is replaced with tokens before any model sees it, risky actions wait for a named person, and every step is in a hash-chained log. The proof page shows the tests, the red team and the judge that run on every change.", target: "#gov"},
 ];
 let at = -1;
 async function go(i) {
@@ -409,7 +409,7 @@ async function init() {
   const m = $("mode");
   if (inf.backend === "replay") { m.textContent = `Recorded Claude run (${inf.model}, ${String(inf.recorded).slice(0, 10)}), replayed through live guardrails` + (inf.misses ? ` · ${inf.misses} answers from the stand-in` : ""); m.classList.add("rec"); }
   else if (inf.backend === "claude") { m.textContent = "Live Claude"; m.classList.add("rec"); }
-  else m.textContent = "Offline stand-in: deterministic, no model (record a Claude run to replace it)";
+  else m.textContent = "Offline stand-in: deterministic rules answer in place of the model. The guards, gates and log are the real code.";
   $("loading").hidden = true; $("app").hidden = false; $("tour-start").hidden = false;
   render(); renderHero();
   if (new URLSearchParams(location.search).has("tour")) go(0);

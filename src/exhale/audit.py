@@ -44,6 +44,13 @@ class AuditRecord:
     model: str | None = None
     backend: str | None = None
     notes: str = ""
+    # Approval decisions (agent="human", action="approval.decide"): which approval, for which
+    # agent and action, the hash of exactly what was approved, and whether it was edited first.
+    approval_id: str | None = None
+    for_agent: str = ""
+    for_action: str = ""
+    content_sha: str = ""
+    edited: bool = False
     trace_id: str = ""
     run_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     ts: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))

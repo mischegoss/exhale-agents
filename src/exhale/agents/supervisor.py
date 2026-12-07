@@ -75,7 +75,7 @@ def run(request: str, rt: Runtime) -> HandoffResult:
                 res.status = "blocked"
                 if "crisis" in scr.flags:
                     res.resources = safety_policy()["crisis_resources"]
-                rt.queue.request("safety", "safety.review", f"Request flagged {scr.flags} before routing")
+                rt.queue.request("safety", "safety.review", f"Request flagged {scr.flags} before routing", agent="supervisor")
                 with tr.span("stop: no agent runs", "Supervisor", gate="safety", approver="support_lead"):
                     pass
                 rec.gate, rec.decision, rec.approver = "safety", "blocked", "support_lead"

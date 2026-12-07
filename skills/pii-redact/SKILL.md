@@ -1,6 +1,6 @@
 ---
 name: pii-redact
-description: Replace names, phone numbers, emails, dates of birth, addresses, insurance member IDs, payment cards and SSNs with tokens such as [PARENT_1] before any text reaches a model. Use on every caregiver dump, ticket, check-in or document before a model call.
+description: Replace known names (from the caregiver profile), phone numbers, emails, dates of birth, addresses, insurance member IDs, payment cards and SSNs with tokens such as [PARENT_1] before any text reaches a model. Use on every caregiver dump, ticket, check-in or document before a model call.
 ---
 
 # pii-redact

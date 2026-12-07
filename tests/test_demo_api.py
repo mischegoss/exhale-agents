@@ -23,7 +23,7 @@ def test_monday_runs_three_lanes_with_an_intact_log():
 
 
 def test_only_the_named_person_can_approve():
-    item = next(q for q in call("monday")["queue"] if q["action"] == "refund")
+    item = next(q for q in call("monday")["queue"] if q["action"] == "refund.draft")
     r = call("decide", id=item["id"], approver="engineer", approve=True)
     assert r["error"] and next(q for q in r["queue"] if q["id"] == item["id"])["status"] == "pending"
     r = call("decide", id=item["id"], approver=item["approver"], approve=True)

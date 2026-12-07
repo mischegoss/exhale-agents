@@ -15,7 +15,6 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import playground
-from .audit import AuditRecord
 from .monday import run_monday
 from .replay import demo_backend
 from .runtime import Runtime
@@ -50,15 +49,11 @@ class MondaySession:
         item = next((a for a in self.rt.queue.items if a.id == approval_id), None)
         if item is None:
             return {"error": "No such item."}
-        rec = AuditRecord(agent="human", action="approval.decide", gate=item.gate, approver=approver,
-                          backend=self.backend.name, notes=f"{item.action} ({item.id})")
         try:
-            self.rt.queue.decide(approval_id, approver, approve)
-            rec.decision = "approved" if approve else "rejected"
+            self.rt.queue.decide(approval_id, approver, approve)   # the queue writes the audit record
             err = None
-        except PermissionError as e:
-            rec.decision, rec.notes, err = "blocked", rec.notes + "; wrong approver", str(e)
-        self.rt.audit.append(rec)
+        except (PermissionError, ValueError) as e:
+            err = str(e)
         return {"error": err, "queue": self.queue(), "audit": self.audit()}
 
 

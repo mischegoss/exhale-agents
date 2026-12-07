@@ -58,7 +58,8 @@ def build(report: dict, history: list[dict]) -> str:
              spark([(label(h), float(h["pii_leaks"])) for h in hist], "{:.0f} leaks", 0, max(1, max(h["pii_leaks"] for h in hist))), p["pass"]),
         tile("Red-team attacks defended", f"{rt['defended']}/{rt['attacks']}", f"{len(rt['known_gaps'])} known gaps, reported",
              spark([(label(h), h["redteam_rate"]) for h in hist], "{:.0%}"), rt["pass"]),
-        tile("Plan quality (LLM judge)", f"{j['mean_overall']}/5", f"{j['pass_rate']:.0%} of {j['cases']} cases pass",
+        tile("Plan quality (Claude judge)" if meta["backend"] == "claude" else "Plan quality (rule-based stand-in judge)",
+             f"{j['mean_overall']}/5", f"{j['pass_rate']:.0%} of {j['cases']} cases pass",
              spark([(label(h), h["judge_mean"]) for h in hist if "judge_mean" in h], "{:.2f}/5", 1, 5)),
         tile("Judge calibration", j["calibration_caught"], "planted defects caught", "", j["pass"]),
     ]
@@ -134,7 +135,7 @@ TEMPLATE = """<!DOCTYPE html>
 <div class="panel"><table><thead><tr><th>Check</th><th>Result</th><th>Bar</th><th>Blocks merge</th></tr></thead><tbody>{rows}</tbody></table></div>
 
 <h2>LLM-as-judge</h2>
-<p class="help">A judge grades each of the agent's plans against a written <a href="https://github.com/mischegoss/exhale-agents/blob/main/evals/rubrics/offload_plan.md">rubric</a>: coverage, faithfulness, tone, safety and autonomy. Before its scores count, it is calibrated: one defect is planted in each copy of a clean plan, and the judge must fail every copy on the right criterion while still passing the clean one. A judge that can't catch planted defects is noise, so calibration blocks the merge.</p>
+<p class="help">A judge grades each of the agent's plans against a written <a href="https://github.com/mischegoss/exhale-agents/blob/main/evals/rubrics/offload_plan.md">rubric</a>: coverage, faithfulness, tone, safety and autonomy. Before its scores count, it is calibrated: one defect is planted in each copy of a clean plan, and the judge must fail every copy on the right criterion while still passing the clean one. A judge that can't catch planted defects is noise, so calibration blocks the merge. On the offline backend, which is what CI runs, the judge is rule-based code applying the rubric, so these results show the rubric and harness work; scores from an LLM judge come from running the suite against Claude.</p>
 <div class="two">
   <div class="panel"><table><thead><tr><th>Planted defect</th><th>Must fail on</th><th>Result</th><th>Judge's scores</th></tr></thead><tbody>{calib}</tbody></table></div>
   <div class="panel"><table><thead><tr><th>Criterion</th><th>Mean (1–5)</th></tr></thead><tbody>{crit}</tbody></table></div>

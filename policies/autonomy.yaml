@@ -1,0 +1,46 @@
+# How much autonomy an agent's risk tier allows, and how an action earns more.
+#
+# Each gated action sits on a ladder:
+#   approval  a named person decides every time
+#   standing  a person pre-approves a low-risk repeat, within limits (standing_approvals.yaml)
+#   auto      no person in the loop
+#
+# The tier sets the ceiling. A policy that grants more than its tier allows fails to load, so
+# it fails CI too (src/exhale/autonomy.py). Promotion is never automatic: the readiness report
+# (`python -m exhale autonomy`) reads approval decisions from the audit log and recommends, and
+# a person changes the policy through a reviewed pull request.
+
+ladder: [approval, standing, auto]
+
+tiers:
+  low:    {ceiling: auto}
+  medium: {ceiling: standing}
+  high:   {ceiling: approval}
+
+# Whatever the tier, an action whose name contains one of these never goes above approval:
+# money and deletion always wait for a person.
+always_approval: [refund, pay, delet, merge]
+
+# Evidence an action needs before a person should consider moving it up one rung.
+# Rates come from approval decisions in the audit log: a reject is a "no", an edit is a "yes,
+# but only after I changed it". Both mean the agent's draft was not good enough on its own.
+promotion:
+  approval_to_standing: {min_decisions: 20, max_reject_rate: 0.05, max_edit_rate: 0.10}
+  standing_to_auto:     {min_decisions: 50, max_reject_rate: 0.02, max_edit_rate: 0.05}
+
+# Evidence that an action should move down a rung, or stay where it is under review.
+demotion:
+  min_decisions: 10
+  max_reject_rate: 0.15
+
+# Actions granted more than their tier allows, each with a reason, an owner and a review date.
+# The readiness report lists them every run, and flags any past its review date.
+exceptions:
+  - agent: support
+    action: reply.send_routine
+    level: auto
+    reason: >-
+      Routine how-to and settings answers from the help center go out without a person.
+      Limited to auto_send_categories, after redaction and safety screening.
+    owner: support_lead
+    review_by: "2027-03-31"

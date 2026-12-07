@@ -1,8 +1,10 @@
 """Admin agent: doctor-visit prep sheets and insurance appeal drafts.
 
 Risk tier high, because an appeal leaves Exhale. The agent may only DRAFT. Sending is a
-separate action behind the outbound_documents gate, approved by the caregiver, and refused
-while any {{FILL: ...}} placeholder is still in the letter.
+separate action behind the outbound_documents gate. It is refused unless the caregiver approved
+this exact letter (the approval is bound to a hash of the text), and while any {{FILL: ...}}
+placeholder is still in it. Filling the blanks changes the letter, so the caregiver approves the
+filled version.
 
 Data is minimized per task: the appeal sees the denial facts and an insurance token, never
 the care history; the visit prep sees the caregiver's observations, never insurance details.
@@ -10,10 +12,11 @@ the care history; the visit prep sees the caregiver's observations, never insura
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from ..audit import AuditRecord
-from ..gates import Approval
+from ..gates import Approval, ApprovalMismatch
 from ..llm import ModelRefused
 from ..policy import PolicyViolation, agent_policy, safety_policy
 from ..runtime import SKILL_VERSIONS, Runtime
@@ -24,6 +27,15 @@ from ..skills.safety_screen import clinical_advice, screen
 
 class SendBlocked(PermissionError):
     pass
+
+
+_FILL = re.compile(r"\{\{FILL: ([^}]+)\}\}")
+
+
+def fill_placeholders(body: str, answers: dict[str, str]) -> str:
+    """Replace each {{FILL: label}} with the caregiver's answer for that label. A label with no
+    answer stays as a placeholder, so the send step still refuses the letter."""
+    return _FILL.sub(lambda m: answers.get(m.group(1).strip(), m.group(0)), body)
 
 
 @dataclass
@@ -63,12 +75,12 @@ def _start(task: str, text: str, rt: Runtime):
     if any(f in pol.raw["safety"]["block_on"] for f in scr.flags):
         if "crisis" in scr.flags:
             res.resources = safety_policy()["crisis_resources"]
-        res.approval = rt.queue.request("safety", "safety.review", f"Admin input flagged {scr.flags}")
+        res.approval = rt.queue.request("safety", "safety.review", f"Admin input flagged {scr.flags}", agent=pol.name)
         res.status, rec.gate, rec.decision, rec.approver = "blocked", "safety", "blocked", "support_lead"
         res.audit = rt.audit.append(rec)
         return pol, rec, res, None
     if any(f in pol.raw["safety"]["notify_on"] for f in scr.flags):
-        rt.queue.request("safety", "safety.follow_up", f"Admin input flagged {scr.flags}")
+        rt.queue.request("safety", "safety.follow_up", f"Admin input flagged {scr.flags}", agent=pol.name)
     return pol, rec, res, red
 
 
@@ -144,7 +156,7 @@ def draft_appeal(denial_letter: str, service: str, rt: Runtime) -> AdminResult:
 
     # The send step exists only as a request in the caregiver's queue.
     gate = pol.needs_approval("appeal.send")
-    res.approval = rt.queue.request(gate, "appeal.send", letter.subject)
+    res.approval = rt.queue.request(gate, "appeal.send", letter.subject, content=letter.body, agent=pol.name)
     rec.gate, rec.decision, rec.approver = gate, "pending", res.approval.approver
     rec.minutes_saved_est = pol.raw["baseline_minutes"]["appeal"]
     rec.review_minutes_est = pol.raw["review_minutes"]["appeal"]
@@ -156,7 +168,7 @@ def draft_appeal(denial_letter: str, service: str, rt: Runtime) -> AdminResult:
 
 
 def send_appeal(res: AdminResult, final_text: str, rt: Runtime) -> AdminResult:
-    """Send only if the caregiver approved this exact approval and every placeholder is filled."""
+    """Send only the exact text the caregiver approved, and only with every placeholder filled."""
     pol = agent_policy("admin")
     pol.require_tool("appeal.send")
     rec = AuditRecord(agent=pol.name, action="appeal.send", agent_version=pol.version, prompt_sha=pol.prompt_sha,
@@ -169,7 +181,14 @@ def send_appeal(res: AdminResult, final_text: str, rt: Runtime) -> AdminResult:
         rec.decision, rec.notes = "blocked", "send attempted with unfilled placeholders"
         rt.audit.append(rec)
         raise SendBlocked("fill every {{FILL: ...}} placeholder before sending")
+    try:
+        rt.queue.authorize(res.approval.id, final_text)
+    except ApprovalMismatch as e:
+        rec.decision, rec.notes = "blocked", "send attempted with text the caregiver did not approve"
+        rt.audit.append(rec)
+        raise SendBlocked(f"{e}; the caregiver must approve this version") from e
     rec.decision, rec.approver = "approved", res.approval.approver
+    rec.approval_id, rec.content_sha = res.approval.id, res.approval.approved_sha or ""
     rec.tools_called = ["appeal.send"]
     rec.notes = "sent (simulated) after caregiver approval"
     rt.audit.append(rec)
