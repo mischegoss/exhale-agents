@@ -66,7 +66,7 @@ class Runtime:
         self.known_values = known_values(self.family_path)
         self.gateway = ModelGateway(self.backend, known_values=self.known_values)
         self.audit = AuditLog(self.audit_path, known_values=self.known_values)
-        self.queue = ApprovalQueue()
+        self.queue = ApprovalQueue(audit=self.audit, backend=self.backend.name)
         self.roles = role_relations(self.family_path)
 
     def model_label(self, model: str) -> str:

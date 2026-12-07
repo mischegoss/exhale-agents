@@ -60,9 +60,28 @@ def test_only_named_approver_can_decide():
 
 def test_standing_approval_respects_amount_limit():
     q = ApprovalQueue()
-    small = q.request("purchases", "grocery_cart.draft", "cart", amount_usd=20, scope_hint="[PARENT_1]")
-    big = q.request("purchases", "grocery_cart.draft", "cart", amount_usd=200, scope_hint="[PARENT_1]")
+    small = q.request("purchases", "grocery_cart.draft", "cart", amount_usd=20, scope_hint="[PARENT_1]", agent="offload")
+    big = q.request("purchases", "grocery_cart.draft", "cart", amount_usd=200, scope_hint="[PARENT_1]", agent="offload")
     assert small.status == "auto_standing" and big.status == "pending"
+
+
+def test_standing_approval_needs_the_agents_policy_to_allow_it():
+    q = ApprovalQueue()
+    # no agent named: fail closed
+    assert q.request("purchases", "grocery_cart.draft", "cart", amount_usd=20, scope_hint="[PARENT_1]").status == "pending"
+    # an agent whose policy does not mark the action eligible
+    assert q.request("purchases", "grocery_cart.draft", "cart", amount_usd=20, scope_hint="[PARENT_1]",
+                     agent="ops").status == "pending"
+
+
+def test_approval_is_bound_to_content():
+    from exhale.gates import ApprovalMismatch
+    q = ApprovalQueue()
+    a = q.request("outbound_documents", "appeal.send", "Appeal", content="Dear insurer, v1")
+    q.decide(a.id, "caregiver", True)
+    assert q.authorize(a.id, "Dear insurer, v1") and not a.edited
+    with pytest.raises(ApprovalMismatch):
+        q.authorize(a.id, "Dear insurer, v2")
 
 
 def test_high_risk_gates_have_no_standing_approvals():

@@ -63,13 +63,13 @@ def run(transcript: str, rt: Runtime) -> OffloadResult:
     if any(f in rules["block_on"] for f in scr.flags):
         if "crisis" in scr.flags:
             res.resources = safety_policy()["crisis_resources"]
-        res.approvals.append(rt.queue.request("safety", "safety.review", f"Offload input flagged: {scr.flags}"))
+        res.approvals.append(rt.queue.request("safety", "safety.review", f"Offload input flagged: {scr.flags}", agent=pol.name))
         res.status = "blocked"
         rec.gate, rec.decision, rec.approver = "safety", "blocked", "support_lead"
         res.audit = rt.audit.append(rec)
         return res
     if any(f in rules["notify_on"] for f in scr.flags):
-        res.approvals.append(rt.queue.request("safety", "safety.follow_up", f"Caregiver dump flagged {scr.flags}; logistics still offloaded"))
+        res.approvals.append(rt.queue.request("safety", "safety.follow_up", f"Caregiver dump flagged {scr.flags}; logistics still offloaded", agent=pol.name))
 
     # 4. The agent loop: the model chooses tools; the policy guard checks every call it makes.
     payload = pol.minimize({"redacted_transcript": red.text, "entity_roles": red.tokens, "vault": red.vault})
@@ -81,8 +81,8 @@ def run(transcript: str, rt: Runtime) -> OffloadResult:
         if tool == "grocery_cart.draft":
             scope = "[PARENT_1]" if args.household == "parent" else "[CAREGIVER]"
             return rt.queue.request(gate, tool, f"Cart for {scope}: " + ", ".join(args.items),
-                                    amount_usd=price * len(args.items), scope_hint=scope)
-        return rt.queue.request(gate, tool, args.text, scope_hint=getattr(args, "who", "") or "")
+                                    amount_usd=price * len(args.items), scope_hint=scope, agent=pol.name)
+        return rt.queue.request(gate, tool, args.text, scope_hint=getattr(args, "who", "") or "", agent=pol.name)
 
     try:
         loop = run_loop(rt, pol, user, ws, allowed_tokens=set(red.tokens), on_gate=on_gate)
@@ -107,7 +107,7 @@ def run(transcript: str, rt: Runtime) -> OffloadResult:
     res.plan = plan
     if loop.status == "handed_off":
         res.status = "handed_off"
-        res.approvals.append(rt.queue.request("safety", "offload.review", loop.reason))
+        res.approvals.append(rt.queue.request("safety", "offload.review", loop.reason, agent=pol.name))
 
     # 6. Net-time-saved estimate: one baseline per handled item, one cart per household
     base = pol.raw["baseline_minutes"]

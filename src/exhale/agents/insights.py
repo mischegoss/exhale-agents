@@ -92,7 +92,7 @@ def run(checkins: list[dict], rt: Runtime) -> InsightsResult:
     pol.require_tool("themes.draft")
     rec.tools_called.append("themes.draft")
     gate = pol.needs_approval("themes.draft")
-    approval = rt.queue.request(gate, "themes.draft", f"{len(ok)} verified themes from {len(sources)} answers")
+    approval = rt.queue.request(gate, "themes.draft", f"{len(ok)} verified themes from {len(sources)} answers", agent=pol.name)
     rec.gate, rec.decision, rec.approver = gate, "pending", approval.approver
     rec.notes = (f"{len(ok)} themes verified, {len(bad)} rejected by citation check, "
                  f"{len(followups)} safety follow-ups, {len(quarantined)} quarantined as injection")

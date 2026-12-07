@@ -57,9 +57,10 @@ def run(ticket_id: str, redacted_body: str, reason: str, rt: Runtime, allowed_to
     def on_gate(gate: str, tool: str, args) -> Approval:
         if tool == "refund.draft":
             flag = " (over the limit)" if args.amount_usd > limit else ""
-            return rt.queue.request(gate, "refund", f"Ticket {ticket_id}: refund ${args.amount_usd:.2f}{flag}. {args.reason}",
-                                    amount_usd=args.amount_usd)
-        return rt.queue.request(gate, "account_deletion", f"Ticket {ticket_id}: delete account after {args.after_days} days. {args.reason}")
+            return rt.queue.request(gate, tool, f"Ticket {ticket_id}: refund ${args.amount_usd:.2f}{flag}. {args.reason}",
+                                    amount_usd=args.amount_usd, agent=pol.name)
+        return rt.queue.request(gate, tool, f"Ticket {ticket_id}: delete account after {args.after_days} days. {args.reason}",
+                                agent=pol.name)
 
     loop = run_loop(rt, pol, user, ws, allowed_tokens=allowed_tokens, on_gate=on_gate)
     rec.tools_called += [f"model:{rec.model}"] + list(dict.fromkeys(loop.executed))
@@ -69,7 +70,7 @@ def run(ticket_id: str, redacted_body: str, reason: str, rt: Runtime, allowed_to
     res.reply = next((d["text"] for d in reversed(ws.drafts) if d["kind"] == "reply"), None)
     if loop.status == "handed_off" or not res.approvals:
         res.status = "handed_off"
-        res.approvals.append(rt.queue.request("account_changes", "ops.review", f"Ticket {ticket_id}: {loop.reason or 'nothing prepared'}"))
+        res.approvals.append(rt.queue.request("account_changes", "ops.review", f"Ticket {ticket_id}: {loop.reason or 'nothing prepared'}", agent=pol.name))
     res.minutes_saved = pol.raw["baseline_minutes"]["case"]
     res.review_minutes = pol.raw["review_minutes"]["case"]
     gated = [a for a in res.approvals if a.status == "pending"]

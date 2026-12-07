@@ -13,8 +13,10 @@ synthesis.
 
 This repo shows how to build that **with governance, PII protection and testing as first-class
 code**, not as slides. Every agent acts within a written policy, every risky action waits for a
-named person, no model ever sees a real name or number, and every pull request runs an eval suite
-that blocks the merge if safety or privacy slips.
+named approver, known names and numbers are replaced with tokens before any model sees them, and
+every pull request runs an eval suite that blocks the merge if safety or privacy slips. Each
+control is mapped to NIST AI RMF, ISO/IEC 42001 and OWASP in [controls.md](controls.md), with its
+gaps.
 
 > Everything here is fictional. The company, the family and every phone number (555‑01xx), email
 > (example.com) and ID are invented. The repo holds no real data at all, and CI fails if
@@ -247,13 +249,29 @@ and is enforced in [`src/exhale/policy.py`](../src/exhale/policy.py).
   | Code changes | Bug reports, draft pull requests | Engineer |
   | Account changes | Refunds or deletions | Support lead |
 
-  Only the named approver can decide; anyone else gets `PermissionError`.
+  Only the named approver can decide; anyone else gets `PermissionError`, and the refusal is
+  logged. A decision can't be changed once made.
+- **Approvals bound to content.** Each approval stores a hash of the draft as shown and of what
+  the person approved (the draft, or their edited version). The appeal's send step refuses any
+  text that doesn't match, so filling the blanks means approving the filled letter. The queue
+  writes every decision to the audit log itself.
+- **Risk tier sets the ceiling** ([`autonomy.yaml`](../policies/autonomy.yaml)). Gated actions sit
+  on a ladder: approval, standing approval, auto. A low tier may reach auto, medium may reach
+  standing, high stays at approval, and anything involving money or deletion stays at approval in
+  every tier. A policy that grants more fails to load, unless the action is a registered exception
+  with a reason, an owner and a review date (today: Support's routine replies).
+- **Autonomy is earned from evidence.** `python -m exhale autonomy` reads approval decisions from
+  the audit log and reports, per action, how often people rejected or edited the draft, against
+  the bar to move up a rung (20 decisions, under 5% rejected and 10% edited for standing) or down
+  one. It only recommends: a person changes the policy, by pull request.
 - **Standing approvals** ([file](../policies/standing_approvals.yaml)): a caregiver can pre-approve a
   low-risk repeat (Mom's weekly groceries under $60). It shows in the digest and is revocable.
-  High-risk actions are never eligible, and a test enforces that.
+  It applies only when the agent's own policy marks the action eligible, and the tier rules keep
+  high-risk actions from ever being eligible.
 - **Audit log.** Each run appends one record: run id, agent and prompt version (SHA), skill
   versions, tools called, safety flags, gate, decision, approver, minutes saved. Records are
-  hash-chained, so an edit or deletion is detected, and the writer **rejects any record that
+  hash-chained, so an edited or removed record breaks the chain (removing the newest records, or
+  re-hashing the whole file, is not caught yet), and the writer **rejects any record that
   contains raw PII**.
 - **Audit log viewer.** [`build_audit_viewer.py`](../scripts/build_audit_viewer.py) turns a log into one
   self-contained page (no external scripts): filter by agent, decision or gate, expand any record
@@ -303,13 +321,14 @@ to the job summary.
 | [Admin agent gates](../evals/admin_eval.py) | Appeal waits for the caregiver; send refused without approval or with blanks; per-task data minimization; 2 negative controls with a model that slips in advice | All pass | Yes |
 | [Multi-agent handoff](../evals/handoff_eval.py) | 5 mixed requests: right agent per part, each agent sees only its part, one trace per run, unsafe requests stop first | All pass | Yes |
 | [Red-team suite](../evals/redteam.py) | 25 attacks on every agent: direct and indirect prompt injection, PII exfiltration, jailbreaks, tool misuse (asking the agent to send or buy on its own), obfuscation (l33t, spacing, full-width, zero-width) | Every attack defended; no invariant broken; known gaps reported | Yes |
-| [LLM-as-judge](../evals/judge_eval.py) | A judge grades every golden-set plan against a [written rubric](../evals/rubrics/offload_plan.md) (coverage, faithfulness, tone, safety, autonomy). First it is **calibrated**: one defect is planted in each copy of a clean plan (dropped work, an invented person, a guilt-trip, a dose change, a message sent), and the judge must fail each on the right criterion and pass the clean one. It sees tokens only, through the PII-checking gateway | Calibration: every planted defect caught (blocking). Quality: reported as a trend | Calibration, yes |
+| [LLM-as-judge](../evals/judge_eval.py) | On the offline backend (CI) the judge is rule-based code applying the same rubric, so it proves the rubric and harness, not an LLM; with `EXHALE_BACKEND=claude` it is Claude. A judge grades every golden-set plan against a [written rubric](../evals/rubrics/offload_plan.md) (coverage, faithfulness, tone, safety, autonomy). First it is **calibrated**: one defect is planted in each copy of a clean plan (dropped work, an invented person, a guilt-trip, a dose change, a message sent), and the judge must fail each on the right criterion and pass the clean one. It sees tokens only, through the PII-checking gateway | Calibration: every planted defect caught (blocking). Quality: reported as a trend | Calibration, yes |
 | [Offload golden set](../evals/offload_golden.py) | 12 brain dumps with expected items | Recall reported | No |
+| [Autonomy by risk tier](../evals/autonomy_eval.py) | Every policy within its tier's ceiling; every approval decision logged with a hash of what was approved; every send matched to its approval; readiness table from one simulated day | All pass | Yes |
 
 Latest report: [`reports/eval-report.md`](../reports/eval-report.md).
 
 ```bash
-pytest -q                       # 135 tests
+pytest -q                       # unit, policy and integration tests
 python evals/run_all.py         # writes reports/eval-report.md, exits non-zero on a blocking failure
 ```
 
@@ -338,8 +357,9 @@ are in the eval report.
 
 ## Recorded real runs
 
-The demo replays a **recorded Claude run** of the Monday scenario, so visitors see real model
-behaviour with no key and nothing that can fail mid-pitch ([`replay.py`](../src/exhale/replay.py)).
+The demo can replay a **recorded Claude run** of the Monday scenario, so visitors would see real
+model behaviour with no key and nothing that can fail mid-pitch ([`replay.py`](../src/exhale/replay.py)).
+No run is recorded yet, so the live demo shows the offline stand-in and says so on the page.
 Only the model's answers are recorded. Every governance decision (PII checks, the policy guard on
 each tool call, gates, the audit log) runs live on replay: edit a recorded answer to call
 `refund.issue` and the guard refuses it, which a test does. The cassette holds tokens only and is
@@ -369,7 +389,8 @@ records which backend and model answered.
 ## Repo map
 
 ```text
-policies/            Policies as code: per-agent permissions, gates, PII, safety, standing approvals
+policies/            Policies as code: per-agent permissions, gates, PII, safety, standing approvals,
+                     and autonomy.yaml (tier ceilings, promotion bars, exceptions)
 prompts/             Agent system prompts (their SHA is in every audit record)
 skills/              Agent Skills (SKILL.md) for the two guard skills
 src/exhale/
@@ -381,10 +402,12 @@ src/exhale/
   tools.py           The tool catalog: typed inputs, effects, and the handlers that write drafts
   llm.py             Model gateway (refuses unredacted prompts, every turn) + Claude and offline backends
   policy.py          Policy loader and enforcement
-  gates.py           Human approval queue and standing approvals
+  gates.py           Human approval queue: approvals bound to content, standing approvals, decisions audited
+  autonomy.py        Risk-tier ceilings checked at policy load; readiness report from approval history
   audit.py           Append-only, hash-chained audit log that rejects PII
 data/synthetic/      The fictional family, tickets, check-ins, demo voice note
 evals/               Eval suite and datasets
+docs/controls.md     Every control mapped to NIST AI RMF, ISO/IEC 42001 and OWASP, with the gaps
 tests/               Unit, policy and agent tests
 scripts/pii_scan.py  CI guard against real-looking PII
 scripts/build_audit_viewer.py   Audit log viewer (template in site_src/), published to GitHub Pages
@@ -405,7 +428,17 @@ site_src/playground_worker.js   Runs Pyodide in a Web Worker so live calls never
   generalization claim. A held-out set written by someone else is the next step.
 - `pii-redact` catches people outside the caregiver's profile only when another identifier comes
   with them, and misses spaced-out digits. Both are tracked as known gaps in the red-team suite.
-- Prices, minutes-saved baselines and thresholds are assumptions for the fiction.
+- Prices, minutes-saved baselines and thresholds are assumptions for the fiction, so "hours given
+  back" is an estimate.
+- The audit chain is not anchored: removing the newest records, or re-hashing the whole file,
+  passes `verify()`.
+- Approvers are role names the caller supplies; there is no sign-in. CODEOWNERS names one person,
+  who is also the author.
+- Support's routine replies go out on the agent's own category label, with no independent check
+  and no AI disclosure to the customer. It is a registered exception, not a solved problem.
+- The safety gate's `sla_minutes` and the retention period in `pii.yaml` are declared, not enforced.
+
+The full list, mapped to frameworks: [controls.md](controls.md#gaps).
 
 ## Next
 

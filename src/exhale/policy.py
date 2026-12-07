@@ -66,8 +66,15 @@ def _load(path: str) -> dict:
     return yaml.safe_load(Path(path).read_text())
 
 
+def _checked(raw: dict) -> AgentPolicy:
+    """Every policy is checked against its risk tier when it loads (policies/autonomy.yaml)."""
+    from .autonomy import validate   # local import: autonomy reads the tool catalog
+    validate(raw)
+    return AgentPolicy(raw)
+
+
 def agent_policy(name: str, policy_dir: Path = POLICY_DIR) -> AgentPolicy:
-    return AgentPolicy(_load(str(policy_dir / "agents" / f"{name}.yaml")))
+    return _checked(_load(str(policy_dir / "agents" / f"{name}.yaml")))
 
 
 def gates(policy_dir: Path = POLICY_DIR) -> dict:
@@ -83,4 +90,4 @@ def standing_approvals(policy_dir: Path = POLICY_DIR) -> list[dict]:
 
 
 def all_agent_policies(policy_dir: Path = POLICY_DIR) -> list[AgentPolicy]:
-    return [AgentPolicy(_load(str(p))) for p in sorted((policy_dir / "agents").glob("*.yaml"))]
+    return [_checked(_load(str(p))) for p in sorted((policy_dir / "agents").glob("*.yaml"))]

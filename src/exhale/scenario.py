@@ -6,6 +6,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import yaml
+
 from . import DATA_DIR
 from .llm import OfflineBackend
 from .runtime import Runtime
@@ -28,14 +30,21 @@ def run_day(audit_path: Path, backend=None) -> Runtime:
 
     admin.prep_visit((DATA_DIR / "visit_notes.txt").read_text(), "Dr. Okafor", "December 14", rt)
     appeal = admin.draft_appeal((DATA_DIR / "denial_letter.txt").read_text(), "MRI of the brain", rt)
-    for attempt in ("no approval", "blanks"):
-        if attempt == "blanks":
-            rt.queue.decide(appeal.approval.id, "caregiver", True)
-        try:
-            admin.send_appeal(appeal, appeal.draft.body, rt)
-        except admin.SendBlocked:
-            pass
-    admin.send_appeal(appeal, appeal.draft.body.replace("{{FILL:", "(").replace("}}", ")"), rt)
+    # The send step refuses: no approval yet. Then the caregiver fills the blanks and approves that
+    # exact version; sending the unfilled draft is still refused, and the approved text goes out.
+    try:
+        admin.send_appeal(appeal, appeal.draft.body, rt)
+    except admin.SendBlocked:
+        pass
+    answers = yaml.safe_load((DATA_DIR / "appeal_answers.yaml").read_text())["answers"]
+    final = admin.fill_placeholders(appeal.draft.body, answers)
+    rt.queue.decide(appeal.approval.id, "caregiver", True, content=final)
+    try:
+        admin.send_appeal(appeal, appeal.draft.body, rt)
+    except admin.SendBlocked:
+        pass
+    if "{{FILL" not in final:
+        admin.send_appeal(appeal, final, rt)
 
     support_triage.run(_jsonl("support_tickets.jsonl"), rt)
     insights.run(_jsonl("checkins_week.jsonl"), rt)

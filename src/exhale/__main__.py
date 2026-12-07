@@ -6,6 +6,7 @@
     python -m exhale handoff      # one messy request -> supervisor -> Offload, Admin, Support, with a trace
     python -m exhale triage       # ten support tickets through the triage workflow
     python -m exhale audit        # print and verify the audit log
+    python -m exhale autonomy     # approval evidence per action, and whether it may move up or down a rung
     python -m exhale serve        # the Monday demo at http://127.0.0.1:8000 (sandbox at /playground.html)
 """
 
@@ -82,14 +83,20 @@ def admin(rt: Runtime) -> None:
         agent.send_appeal(res, res.draft.body, rt)
     except agent.SendBlocked as e:
         print(f"Blocked: {e}")
-    print(f"Caregiver approves ({res.approval.gate} gate)...")
-    rt.queue.decide(res.approval.id, "caregiver", True)
+    import yaml
+    answers = yaml.safe_load((DATA_DIR / "appeal_answers.yaml").read_text())["answers"]
+    filled = agent.fill_placeholders(res.draft.body, answers)
+    print(f"Caregiver fills the blanks and approves that exact version ({res.approval.gate} gate)...")
+    rt.queue.decide(res.approval.id, "caregiver", True, content=filled)
     try:
         agent.send_appeal(res, res.draft.body, rt)
     except agent.SendBlocked as e:
-        print(f"Blocked: {e}")
-    filled = res.draft.body.replace("{{FILL:", "(caregiver filled:").replace("}}", ")")
-    print(f"After filling the blanks: {agent.send_appeal(res, filled, rt).status}")
+        print(f"Sending the unfilled draft instead: blocked: {e}")
+    try:
+        agent.send_appeal(res, filled + "\nP.S. added after approval.", rt)
+    except agent.SendBlocked as e:
+        print(f"Sending a version changed after approval: blocked: {e}")
+    print(f"Sending the approved version: {agent.send_appeal(res, filled, rt).status}")
     _hr("4. Audit trail")
     for r in rt.audit.records()[-5:]:
         print(f"{r['action']:<18} decision={r['decision']:<9} gate={r['gate'] or '-':<20} {r['notes'][:60]}")
@@ -129,6 +136,14 @@ def audit(rt: Runtime) -> None:
         print(f"{r['ts']}  {r['agent']:<15} {r['action']:<20} decision={r['decision']:<10} gate={r['gate'] or '-'}")
     ok, why = rt.audit.verify()
     print(f"\nHash chain: {'intact' if ok else 'BROKEN'} ({why}), {len(rt.audit.records())} records")
+
+
+def autonomy(rt: Runtime) -> None:
+    """Readiness report from the approval decisions in this runtime's audit log."""
+    from .autonomy import readiness, report_markdown
+    print("Approval evidence per gated action (from the audit log). Recommendations only:")
+    print("a person changes the policy, by pull request.\n")
+    print("\n".join(report_markdown(readiness(rt.audit.records()))))
 
 
 def serve(port: int = 8000) -> None:
@@ -182,7 +197,8 @@ def serve(port: int = 8000) -> None:
 
 
 def main(argv: list[str]) -> int:
-    cmds = {"offload": offload, "admin": admin, "handoff": handoff, "insights": insights, "triage": triage, "audit": audit}
+    cmds = {"offload": offload, "admin": admin, "handoff": handoff, "insights": insights, "triage": triage, "audit": audit,
+            "autonomy": autonomy}
     if argv and argv[0] == "serve":
         serve(int(argv[1]) if len(argv) > 1 else 8000)
         return 0

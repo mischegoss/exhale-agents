@@ -18,7 +18,6 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import DATA_DIR
-from .audit import AuditRecord
 from .llm import default_backend
 from .runtime import Runtime
 from .skills.pii_redact import restore
@@ -117,17 +116,12 @@ class Session:
         item = next((a for a in self.rt.queue.items if a.id == approval_id), None)
         if item is None:
             return {"error": "No such approval.", **self.state()}
-        rec = AuditRecord(agent="human", action="approval.decide", gate=item.gate, approver=approver,
-                          backend=self.rt.backend.name, notes=f"{item.action} ({item.id})")
         try:
-            self.rt.queue.decide(approval_id, approver, approve)
-            rec.decision = "approved" if approve else "rejected"
+            self.rt.queue.decide(approval_id, approver, approve)   # the queue writes the audit record
             msg = f"{approver} {'approved' if approve else 'rejected'} {item.action}."
             err = None
-        except PermissionError as e:
-            rec.decision, rec.notes = "blocked", rec.notes + "; wrong approver"
+        except (PermissionError, ValueError) as e:
             msg, err = None, f"Refused: {e}"
-        self.rt.audit.append(rec)
         return {"message": msg, "error": err, **self.state()}
 
     def attack(self, attack_id: str) -> dict:

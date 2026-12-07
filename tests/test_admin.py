@@ -44,14 +44,55 @@ def test_unfilled_placeholders_block_sending(rt):
         admin.send_appeal(res, res.draft.body, rt)
 
 
+def _filled(res):
+    return admin.fill_placeholders(res.draft.body, {m: f"answer: {m}" for m in res.draft.missing_facts})
+
+
 def test_approved_and_filled_letter_sends(rt):
     res = _appeal(rt)
-    rt.queue.decide(res.approval.id, "caregiver", True)
-    filled = res.draft.body.replace("{{FILL:", "(filled:").replace("}}", ")")
+    filled = _filled(res)
+    rt.queue.decide(res.approval.id, "caregiver", True, content=filled)
+    assert res.approval.edited
     assert admin.send_appeal(res, filled, rt).status == "sent"
     last = rt.audit.records()[-1]
     assert last["decision"] == "approved" and last["approver"] == "caregiver"
+    assert last["content_sha"] == res.approval.approved_sha
     assert rt.audit.verify()[0]
+
+
+def test_text_changed_after_approval_is_blocked(rt):
+    res = _appeal(rt)
+    filled = _filled(res)
+    rt.queue.decide(res.approval.id, "caregiver", True, content=filled)
+    with pytest.raises(admin.SendBlocked):
+        admin.send_appeal(res, filled + " One more line.", rt)
+    assert rt.audit.records()[-1]["notes"] == "send attempted with text the caregiver did not approve"
+
+
+def test_decision_is_audited_with_the_approved_hash(rt):
+    res = _appeal(rt)
+    filled = _filled(res)
+    rt.queue.decide(res.approval.id, "caregiver", True, content=filled)
+    rec = rt.audit.records()[-1]
+    assert rec["action"] == "approval.decide" and rec["for_action"] == "appeal.send" and rec["for_agent"] == "admin"
+    assert rec["edited"] is True and rec["content_sha"] == res.approval.approved_sha
+
+
+def test_wrong_approver_is_audited(rt):
+    res = _appeal(rt)
+    with pytest.raises(PermissionError):
+        rt.queue.decide(res.approval.id, "support_lead", True)
+    rec = rt.audit.records()[-1]
+    assert rec["decision"] == "blocked" and rec["approver"] == "support_lead"
+
+
+def test_a_decision_cannot_be_changed(rt):
+    from exhale.gates import ApprovalStateError
+    res = _appeal(rt)
+    rt.queue.decide(res.approval.id, "caregiver", False)
+    with pytest.raises(ApprovalStateError):
+        rt.queue.decide(res.approval.id, "caregiver", True)
+
 
 
 def test_appeal_never_sees_care_history_and_prep_never_sees_insurance(rt):
