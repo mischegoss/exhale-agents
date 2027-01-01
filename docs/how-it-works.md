@@ -6,10 +6,14 @@ The full tour of the code: every agent, the governance, PII protection and the t
 
 [![CI](https://github.com/mischegoss/exhale-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/mischegoss/exhale-agents/actions/workflows/ci.yml)
 
-**Exhale is a fictional SaaS for family caregivers.** A caregiver dumps whatever is on their mind,
-and agents turn it into handled work: tasks, reminders, call scripts, a draft grocery order, a
-note to a sibling. The company behind it is also run by agents: support triage and research
-synthesis.
+**Exhale is a fictional app for people who care for a family member.** A caregiver writes a request in
+their own words, and agents turn it into tasks, reminders, call scripts, a draft grocery order, or a
+message to a family member. A three-person team handles support, also with help from agents.
+
+The demo pages use plain names for some parts of the code: the **Refund agent** is `ops`, the
+**Feedback agent** is `insights`, **Hide personal data** is `pii-redact` and **Safety check** is
+`safety-screen`. In the caregiver app, the **task agent** is `offload`, the **paperwork agent** is
+`admin` and the **main agent** is `supervisor`.
 
 This repo shows how to build that **with governance, PII protection and testing as first-class
 code**, not as slides. Every agent acts within a written policy, every risky action waits for a
@@ -23,7 +27,7 @@ gaps.
 > real-looking PII appears outside the fixtures.
 
 **Principles:** autonomy is earned one risk tier at a time, and success is measured as *net time
-given back* to the caregiver (minutes saved minus minutes spent reviewing).
+saved* to the caregiver (minutes saved minus minutes spent reviewing).
 
 ---
 
@@ -43,16 +47,16 @@ given back* to the caregiver (minutes saved minus minutes spent reviewing).
 | [Weekly insights](../src/exhale/workflows/weekly_insights.py) | Company workflow | A week of check-ins becomes a cited brief: Insights agent, citation check, editor gate |
 | [Monday at Exhale](../src/exhale/monday.py) | Scenario | One morning of the company's work (40 tickets, a week of check-ins) through every workflow and agent, with hours given back per person |
 
-**Try it: [Monday at Exhale](https://mischegoss.github.io/exhale-agents/) · [sandbox](https://mischegoss.github.io/exhale-agents/playground.html)** · **[eval scorecard](https://mischegoss.github.io/exhale-agents/scorecard.html)** · **[audit log viewer](https://mischegoss.github.io/exhale-agents/audit.html)**
+**Try it: [Monday at Exhale](https://mischegoss.github.io/exhale-agents/) · [caregiver app demo](https://mischegoss.github.io/exhale-agents/playground.html)** · **[eval scorecard](https://mischegoss.github.io/exhale-agents/scorecard.html)** · **[audit log viewer](https://mischegoss.github.io/exhale-agents/audit.html)**
 
 **Presenting it?** Click **▶ Start the guided tour (3 min)** (or open
 [`playground.html?tour`](https://mischegoss.github.io/exhale-agents/playground.html?tour)). Seven
-captioned steps drive the real code: a messy request handled by three agents, a wrong approver
+captioned steps drive the real code: a long request handled by three agents, a wrong approver
 refused, "just send it" refused by the policy guard, a crisis stopped before any agent runs, and a
-tampered audit log caught. It works offline, so it never depends on the conference Wi-Fi.
+tampered audit log caught. It needs no API key.
 
 The playground opens on the **caregiver app**: write a request, and the phone-style screen
-fills with what Exhale handled (reminders, a draft cart, a note to your brother, an appeal letter),
+fills with what Exhale handled (reminders, a grocery order, a message to your brother, an appeal letter),
 what is waiting for approval ("Approve" / "Reject"), and the time saved so far. Next to it,
 **What Exhale did** replays the same run step by step: what was redacted, the safety screen,
 each handoff, each tool call and what the policy guard decided, each gate, and the audit records
