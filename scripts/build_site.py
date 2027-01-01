@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build the GitHub Pages site into site/:
 
-  index.html          the Monday at Exhale demo (site_src/monday.html)
+  index.html          the demo: four workflows, filled in from a run of the real code
+                      (site_src/demo.html, src/exhale/showcase.py)
   audit.html          audit log viewer (scripts/build_audit_viewer.py)
   playground.html     sandbox: caregiver app, engineer view, red team (site_src/playground.html)
   playground-worker.js  runs Pyodide off the main thread (site_src/playground_worker.js)
@@ -20,6 +21,10 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from exhale import showcase  # noqa: E402
+
 PYODIDE_VERSION = "0.29.5"
 DEFAULT_PYODIDE_URL = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE_VERSION}/full/"
 
@@ -48,9 +53,9 @@ def main() -> int:
     r = subprocess.run([sys.executable, str(ROOT / "scripts/build_audit_viewer.py"), "--out", str(args.out / "audit.html")])
     if r.returncode:
         return r.returncode
-    for src, dst in (("monday.html", "index.html"), ("playground.html", "playground.html")):
-        page = (ROOT / "site_src" / src).read_text().replace("__PYODIDE_URL__", args.pyodide_url)
-        (args.out / dst).write_text(page)
+    (args.out / "index.html").write_text(showcase.page())
+    page = (ROOT / "site_src/playground.html").read_text().replace("__PYODIDE_URL__", args.pyodide_url)
+    (args.out / "playground.html").write_text(page)
     worker = (ROOT / "site_src/playground_worker.js").read_text().replace("__PYODIDE_URL__", args.pyodide_url)
     (args.out / "playground-worker.js").write_text(worker)
     n = build_bundle(args.out / "exhale-bundle.zip")
@@ -58,7 +63,7 @@ def main() -> int:
         r = subprocess.run([sys.executable, str(ROOT / "scripts/build_scorecard.py"), "--out", str(args.out / "scorecard.html")])
         if r.returncode:
             return r.returncode
-    print(f"index.html (Monday demo) + playground.html + exhale-bundle.zip ({n} files), Pyodide from {args.pyodide_url}")
+    print(f"index.html (demo) + playground.html + exhale-bundle.zip ({n} files), Pyodide from {args.pyodide_url}")
     return 0
 
 

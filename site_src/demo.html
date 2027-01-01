@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Exhale: support workflows with Claude</title>
+<meta name="description" content="A fictional support app. Pick a workflow to see what Claude does and when a person decides.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#fff, #101817); --ink: light-dark(#16302c, #e8f1ef); --mute: light-dark(#4d625e, #a9bcb8);
+  --line: light-dark(#cfdcd9, #33433f); --teal: light-dark(#1f6b62, #7fd0c4); --on-teal: light-dark(#fff, #0c2622); --field: light-dark(#e2f1ee, #17302c);
+  --claude: light-dark(#a3431f, #f2a180); --on-claude: light-dark(#fff, #2a130a); --claude-bg: light-dark(#fdeee6, #3a2118); }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header, main, footer { padding-inline: max(5vw, 16px); }
+header > *, main > *, footer > * { max-width: 680px; margin-inline: auto; }
+header { background: var(--field); padding-block: 18px; }
+header div { display: flex; justify-content: space-between; align-items: center; color: var(--mute); font-size: 15px; }
+header b { font-size: 22px; color: var(--teal); }
+main { padding-block: 32px 40px; }
+h1 { font-size: clamp(30px, 5vw, 40px); line-height: 1.1; margin-block: 0 8px; }
+h1:focus { outline: 0; }
+h2 { font-size: 20px; line-height: 1.3; margin: 0; }
+p { margin-block: 6px; }
+a { color: var(--teal); text-underline-offset: 3px; }
+button, summary { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+.sub { color: var(--mute); margin-bottom: 24px; }
+.wf { display: block; width: 100%; text-align: start; background: none; border: 0; border-top: 1px solid var(--line); padding: 20px 0; }
+.wf:last-child { border-bottom: 1px solid var(--line); }
+.wf:hover .name { text-decoration: underline; }
+.name { display: block; font-size: 20px; font-weight: 700; }
+.chain { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 10px; font-size: 15px; }
+.chip { padding: 3px 11px; border-radius: 99px; border: 1px solid var(--line); }
+.chip.c { background: var(--claude-bg); color: var(--claude); border-color: transparent; font-weight: 600; }
+.chip.off { border-style: dashed; color: var(--mute); }
+.back { display: block; width: 100%; min-height: 44px; padding: 10px 0; text-align: start; background: none; border: 0; color: var(--teal); font-weight: 600; }
+.msg { background: var(--field); border-radius: 16px; padding: 14px 18px; margin-block: 18px 28px; }
+.step .msg { margin-block: 10px 0; }
+.lab { font-size: 15px; color: var(--mute); margin: 0; }
+.step { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 14px; padding-bottom: 24px; position: relative; }
+.step:not(:last-child)::before { content: ""; position: absolute; left: 17px; top: 36px; bottom: 0; width: 2px; background: var(--line); }
+.dot { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-weight: 700; font-size: 15px; }
+.who { font-size: 15px; font-weight: 600; color: var(--mute); margin: 0; }
+.c .dot { background: var(--claude); border-color: var(--claude); color: var(--on-claude); }
+.c .who { color: var(--claude); }
+.p .dot { border-color: var(--teal); color: var(--teal); }
+.p .who { color: var(--teal); }
+.out { background: var(--claude-bg); border-radius: 16px; padding: 14px 18px; margin-top: 10px; }
+.out b { font-size: 21px; display: block; }
+.out ul { margin: 0; padding: 0; list-style: none; }
+.out li { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; }
+summary { color: var(--claude); font-weight: 600; padding: 12px 0; min-height: 44px; }
+dl { margin: 0 0 6px; }
+dt { font-weight: 600; }
+dd { margin: 0 0 10px; color: var(--mute); }
+.act { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.main, .sec { min-height: 48px; border-radius: 12px; padding: 0 20px; font-weight: 600; }
+.main { background: var(--teal); color: var(--on-teal); border: 0; }
+.sec { background: none; border: 1px solid var(--line); }
+footer { padding-bottom: 32px; font-size: 15px; color: var(--mute); }
+footer a { display: inline-block; padding: 10px 14px 10px 0; }
+</style>
+</head>
+<body>
+<header><div><b>Exhale</b><span>Support team</span></div></header>
+<main id="app"></main>
+<footer>
+  <p id="source"></p>
+  <p><a href="https://github.com/mischegoss/exhale-agents">See the code on GitHub</a> <a href="scorecard.html">See the test results</a></p>
+</footer>
+<!-- Filled in when the site is built, from a run of the real workflows (src/exhale/showcase.py). -->
+<script type="application/json" id="data">__DEMO_DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent), $ = (id) => document.getElementById(id), app = $("app");
+const REPO = "https://github.com/mischegoss/exhale-agents/blob/main/";
+const esc = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+const checked = (n) => (n ? `Exhale hid ${n} ${n === 1 ? "piece" : "pieces"} of personal data.` : "No personal data found.") + " No safety concerns.";
+
+// Each workflow has three steps: a check, Claude, and the person (or rule) that finishes the work.
+const WORKFLOWS = [
+  {id: "question", title: "Answer a question", chain: ["Check", "*Claude answers", "Sent"], from: "Customer message",
+    check: ["Ready for Claude", checked(D.question.hidden)],
+    claude: ["Found the answer and wrote a reply", `<p>${esc(D.question.reply)}</p>`], cant: "send a reply",
+    end: {who: "Exhale", title: "Reply sent", text: "Routine answers don’t need approval."}},
+  {id: "refund", title: "Prepare a refund", chain: ["Check", "*Claude prepares", "Support lead approves"], from: "Customer message",
+    check: ["Ready for Claude", checked(D.refund.hidden)],
+    claude: ["Checked the bill and prepared a refund", `<b>Refund $${esc(D.refund.amount)}</b><p>${esc(D.refund.reason)}</p>`],
+    reply: D.refund.reply, cant: "issue a refund or delete an account", made: "docs/refund-workflow.md",
+    end: {who: "Support lead", title: "Approve this refund?", text: `The customer gets $${esc(D.refund.amount)} back.`,
+      yes: "Approve refund", no: "Reject", done: ["Refund approved", "This is a demo, so no money moves."], rejected: ["Refund rejected", "The customer does not get a refund."]}},
+  {id: "crisis", title: "Get help from a person", chain: ["Check", "-Claude does not read it", "Support lead replies"], from: "Customer message",
+    check: ["This person may be in crisis", "Exhale stops here. The customer sees this message right away:"], shown: D.crisis.resources,
+    claude: ["Claude does not read this message", ""],
+    end: {who: "Support lead", title: "This person needs a reply from you", text: "Exhale does not suggest a reply.",
+      yes: "Reply to this person", done: ["You are replying", "This is a demo, so no message is sent."]}},
+  {id: "feedback", title: "Find topics in feedback", chain: ["Check", "*Claude groups", "Editor approves"], from: "This week", message: `${D.feedback.count} messages from customers`,
+    check: ["Ready for Claude", "Exhale checked every message for personal data and safety concerns."],
+    claude: [`Found ${D.feedback.topics.length} topics`, `<ul>${D.feedback.topics.map((t) => `<li><span>${esc(t.title)}</span><span>${t.count}</span></li>`).join("")}</ul>`], cant: "publish the report",
+    end: {who: "Editor", title: "Approve this report?", text: "No one else sees it until you approve it.",
+      yes: "Approve report", no: "Reject", done: ["Report approved", "The team can read it now."], rejected: ["Report rejected", "No one else sees it."]}},
+];
+
+const chip = (c) => `<span class="chip ${c[0] === "*" ? "c" : c[0] === "-" ? "off" : ""}">${c.replace("*", "").replace("-", "")}</span>`;
+const step = (n, cls, who, title, body) => `<section class="step ${cls}"><span class="dot" aria-hidden="true">${n}</span><div><p class="who">${who}</p>${title ? `<h2>${title}</h2>` : ""}${body}</div></section>`;
+const list = (items) => items.length < 3 ? items.join(" and ") : items.slice(0, -1).join(", ") + ", and " + items[items.length - 1];
+
+function how(w) {
+  const c = D[w.id].claude;
+  return `<details><summary>See how Claude does this</summary><dl>
+    <dt>One of Claude’s instructions</dt><dd>“${esc(c.instruction)}” <a href="${REPO + c.prompt}">Read all the instructions</a></dd>
+    <dt>Claude can</dt><dd>${esc(list(c.can))}</dd>
+    <dt>Claude can’t</dt><dd>${w.cant}</dd>
+    ${w.reply ? `<dt>Claude’s reply to the customer</dt><dd>“${esc(w.reply)}”</dd>` : ""}</dl>
+    ${w.made ? `<p><a href="${REPO + w.made}">See how this workflow was made</a></p>` : ""}</details>`;
+}
+
+function home(focus) {
+  document.title = "Exhale: support workflows with Claude";
+  app.innerHTML = `<h1>Choose a workflow</h1><p class="sub">See what Claude does, and when a person decides.</p><div>${WORKFLOWS.map((w) =>
+    `<button class="wf" id="wf-${w.id}"><span class="name">${w.title}</span><span class="chain">${w.chain.map(chip).join('<span aria-hidden="true">→</span>')}</span></button>`).join("")}</div>`;
+  for (const w of WORKFLOWS) $("wf-" + w.id).onclick = () => { history.pushState(0, "", "#" + w.id); show(w); };
+  if (focus) toTop();
+}
+
+function show(w) {
+  document.title = w.title + " | Exhale";
+  const e = w.end, d = D[w.id];
+  const act = e.yes ? `<div class="act"><button class="main" id="yes">${e.yes}</button>${e.no ? `<button class="sec" id="no">${e.no}</button>` : ""}</div>` : "";
+  app.innerHTML = `<button class="back" id="back">← All workflows</button><h1>${w.title}</h1>
+    <div class="msg"><p class="lab">${w.from}</p><p>${esc(w.message || d.message)}</p></div><div>
+    ${step(1, "", "Check", w.check[0], `<p>${w.check[1]}</p>${w.shown ? `<div class="msg">${w.shown.map((r) => `<p>${esc(r)}</p>`).join("")}</div>` : ""}`)}
+    ${step(2, d.claude ? "c" : "", d.claude && !D.source.claude ? "Claude (sample answer)" : "Claude", w.claude[0], d.claude ? `<div class="out">${w.claude[1]}</div>${how(w)}` : "")}
+    ${step(3, "p", e.who, "", `<div id="end" aria-live="polite"><h2>${e.title}</h2><p>${e.text}</p>${act}</div>`)}</div>`;
+  $("back").onclick = () => { history.pushState(0, "", location.pathname); home(true); };
+  const finish = ([title, text]) => {
+    $("end").innerHTML = `<h2>${title}</h2><p>${text}</p><div class="act"><button class="sec" id="undo">Undo</button></div>`;
+    $("undo").onclick = () => { const y = scrollY; show(w); $("yes").focus({preventScroll: true}); scrollTo(0, y); };
+    $("undo").focus({preventScroll: true});
+  };
+  if (e.yes) $("yes").onclick = () => finish(e.done);
+  if (e.no) $("no").onclick = () => finish(e.rejected);
+  toTop();
+}
+
+function toTop() { const h = app.querySelector("h1"); h.tabIndex = -1; h.focus({preventScroll: true}); scrollTo(0, 0); }
+function route() { const w = WORKFLOWS.find((x) => "#" + x.id === location.hash); if (w) show(w); else home(); }
+
+$("source").textContent = "Exhale is a fictional app. " + (D.source.claude
+  ? `Claude’s answers were recorded on ${new Date(D.source.recorded).toLocaleDateString("en-US", {dateStyle: "long"})} with ${D.source.model}.`
+  : "In this demo, fixed rules take the place of Claude. The checks, limits, and approvals come from the real code.");
+addEventListener("popstate", route);
+route();
+</script>
+</body>
+</html>
