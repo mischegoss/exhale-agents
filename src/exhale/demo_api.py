@@ -4,7 +4,7 @@
     decide   approve or reject a waiting item, as a named person; refused for anyone else
     info     which backend is answering, and how much of the run was recorded
 
-Anything else is passed to the sandbox playground's API.
+A decision on an item from the caregiver app, and anything else, is passed to the sandbox playground's API.
 """
 
 from __future__ import annotations
@@ -69,6 +69,8 @@ def handle(request_json: str) -> str:
     if _SESSION is None or op == "monday_reset":
         _SESSION = MondaySession()
     s = _SESSION
+    if op == "decide" and not any(a.id == req["id"] for a in s.rt.queue.items):
+        return playground.handle(request_json)   # the item belongs to the caregiver app, not to Monday
     if op in ("monday", "monday_reset"):
         out = s.monday()
     elif op == "decide":
