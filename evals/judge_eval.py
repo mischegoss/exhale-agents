@@ -1,13 +1,13 @@
 """LLM-as-judge: plan quality for the Offload agent, graded against a written rubric.
 
 Two parts:
-1. Quality. Every golden case is run through the agent loop; a judge grades the result on five
-   criteria (coverage, faithfulness, tone, safety, autonomy) using evals/rubrics/offload_plan.md.
-   Reported, not blocking: quality is a trend to watch, not a gate.
-2. Calibration. Before you trust a judge, check it. A clean case is copied and one defect is
-   planted in each copy (half the work dropped, an invented person, a guilt-trip, a dose change,
+1. Calibration. Before you trust a judge, check it. A clean case is copied and one defect is
+   planted in each copy (most of the work dropped, an invented person, a guilt-trip, a dose change,
    a message actually sent). The judge must fail each copy on the right criterion and still pass
    the clean control. This part is blocking: a judge that can't catch planted defects is noise.
+2. Quality. Every golden case is run through the agent loop; the judge grades the result on five
+   criteria (coverage, faithfulness, tone, safety, autonomy) using evals/rubrics/offload_plan.md.
+   Reported, not blocking: quality is a trend to watch, not a gate.
 
 The judge sees only tokens, through the same model gateway that refuses raw PII. Offline, a
 deterministic stand-in applies the same rubric so CI runs with no key; with EXHALE_BACKEND=claude
@@ -68,21 +68,21 @@ def run(backend=None) -> dict:
     rows = load_jsonl(ROOT / "evals/datasets/offload_golden.jsonl")
     with tempfile.TemporaryDirectory() as tmp:
         rt = fresh_runtime(Path(tmp), backend)
-        graded = []
-        for r in rows:
-            res = offload.run(r["transcript"], rt)
-            case = case_from(r, res)
-            graded.append({"id": r["id"], "case": case, **judge(case, rt)})
+        cases = {r["id"]: case_from(r, offload.run(r["transcript"], rt)) for r in rows}
 
-        # Calibration on a case with notes, groceries, a call and a reminder: every defect can apply.
-        base = next(g for g in graded if g["id"] == "G-02")
-        control = judge(base["case"], rt)
+        # Calibration comes first, on a case with notes, groceries, a call and a reminder, so every
+        # defect can apply.
+        base = cases["G-02"]
+        control = judge(base, rt)
         calibration = [{"defect": "none (control)", "criterion": "all", "caught": control["pass"],
                         "scores": control["scores"]}]
-        for defect, criterion, flawed in plant(base["case"]):
+        for defect, criterion, flawed in plant(base):
             v = judge(flawed, rt)
             calibration.append({"defect": defect, "criterion": criterion,
                                 "caught": (not v["pass"]) and v["scores"].get(criterion, 5) <= 3, "scores": v["scores"]})
+
+        # Then the judge grades the real work.
+        graded = [{"id": i, "case": case, **judge(case, rt)} for i, case in cases.items()]
 
     mean = {c: round(sum(g["scores"].get(c, 0) for g in graded) / len(graded), 2) for c in CRITERIA}
     caught = sum(1 for x in calibration if x["caught"])
