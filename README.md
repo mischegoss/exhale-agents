@@ -1,50 +1,58 @@
-# Monday at Exhale
+# Exhale: support workflows with Claude
 
 [![CI](https://github.com/mischegoss/exhale-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/mischegoss/exhale-agents/actions/workflows/ci.yml)
 
-**A three-person team handles support, with help from AI agents. The agents do the routine work. A person approves refunds, deletions, and anything published.**
+Exhale is a fictional app for people who care for a family member. A three-person team handles support. Claude does the routine work, and a person makes the important decisions.
 
-**[▶ Try the live demo](https://mischegoss.github.io/exhale-agents/?tour)** (it runs in your browser, with no sign-up and no API key)
+**[Try the demo](https://mischegoss.github.io/exhale-agents/)** (no sign-up and no API key)
 
-[![Recording of the demo: an agent is blocked from issuing a refund, an engineer can't approve it, and the support lead approves it](docs/demo.gif)](https://mischegoss.github.io/exhale-agents/?tour)
+<a href="https://mischegoss.github.io/exhale-agents/#refund"><img src="docs/demo.png" width="620" alt="The refund workflow in three steps. Exhale checks the message. Claude checks the bill and prepares a $9.99 refund. The support lead can approve or reject it."></a>
 
-Exhale is a fictional app for people who care for a family member. On Monday morning, 40 support tickets and 14 customer messages are waiting. When the team starts work, the agents have already finished or prepared **an estimated 5.4 hours of work**. The estimate uses assumed minutes for each task, minus the time people spend reviewing.
+## Four workflows
 
-| Work | Agent in the demo | What the agent does | Who approves |
+Each workflow runs in a fixed order: a check, Claude, and a finish. Rules in the code decide what happens next, not Claude. If someone may be in crisis, the workflow skips Claude.
+
+| Workflow | 1. Check | 2. Claude | 3. Who finishes |
 |---|---|---|---|
-| Support tickets | Support agent | Answers routine questions from the help center. Sends everything else to a person | Support lead, or the engineer for bug reports |
-| Refunds and deletions | Refund agent (`ops` in the code) | Checks the billing record and prepares the request. It tried to issue one refund itself and was blocked | Support lead |
-| Customer feedback | Feedback agent (`insights` in the code) | Groups messages by topic and adds quotes. Each quote must match the customer's original words | Editor |
+| Answer a question | Hide personal data, check for safety concerns | Finds the answer and writes a reply | Sent automatically, with a line that says AI wrote it |
+| Prepare a refund | Same | Checks the bill and prepares a refund | Support lead approves |
+| Get help from a person | Finds a possible crisis and stops | Does not read the message | Support lead replies |
+| Find topics in feedback | Same as the first two | Groups messages by topic, with quotes | Editor approves |
 
-Two checks run on every message before the AI model reads it:
+**[See how the refund workflow was made](docs/refund-workflow.md)**, with Claude's instructions at each step.
 
-- **Hide personal data** ([`pii-redact`](skills/pii-redact/SKILL.md)) replaces known names, phone numbers, and IDs with labels such as `[SIBLING_1]`.
-- **Safety check** ([`safety-screen`](skills/safety-screen/SKILL.md)) looks for signs of a crisis, emotional distress, medical questions, and attempts to change the agent's instructions. It sends those messages to a person.
+## How Claude is set up
 
-## How people stay in control
-
-- **Important actions wait for a specific person.** Each agent has a [policy file](policies/agents/) that lists the tools it can use. Every tool call is checked, and anything not on the list is blocked. Only the person named in the policy can approve an action. For example, an engineer can't approve a refund. Each approval applies only to the exact version the person approved.
-- **More risk means less freedom.** High-risk agents can't have actions approved in advance. Refunds and deletions always wait for a person. These limits are in [`autonomy.yaml`](policies/autonomy.yaml), and a policy that breaks them won't load unless the exception is listed with a reason.
-- **Every action is saved.** The audit log shows if someone edits or removes a record, because each record includes a hash of the one before it. It can't yet detect that the newest records were removed or that the whole file was rewritten.
-- **Every code change is tested.** Automated tests, evals, and 25 simulated attacks run on every pull request. See the [test results](https://mischegoss.github.io/exhale-agents/scorecard.html).
-- **The safeguards are mapped to standards.** [Controls](docs/controls.md) compares them with NIST AI RMF, ISO/IEC 42001, and OWASP, and lists what is missing.
+- **Instructions.** Each job has its own short set of [instructions](prompts/).
+- **Skills.** Two [skills](skills/) run before Claude reads anything. One [hides personal data](skills/pii-redact/SKILL.md). The other [checks for safety concerns](skills/safety-screen/SKILL.md).
+- **Honesty.** The code adds one line to every answer Claude writes: "AI wrote this answer. To talk to a person, reply PERSON." Claude can't leave it out.
+- **Limits.** A [policy file](policies/agents/) lists the tools Claude can use for each job. The code blocks everything else. For example, Claude can prepare a refund but can't issue one.
+- **Approvals.** Each important action names the person who approves it. An engineer can't approve a refund.
+- **Log.** Every action and decision is saved in an [audit log](https://mischegoss.github.io/exhale-agents/audit.html).
+- **Tests.** Automated tests and 25 simulated attacks run on every pull request. See the [results](https://mischegoss.github.io/exhale-agents/scorecard.html).
 
 ## What to know about the results
 
-- **The live demo doesn't use an AI model.** Fixed rules take its place, so you don't need an API key. The safety checks, approvals, and log are the real code.
-- **The published test results also come from the fixed rules.** They show that the checks and approvals work, not how well a model writes. No run on Claude is recorded yet. You can [record one](docs/how-it-works.md#recorded-real-runs), or use your own Anthropic API key in the [caregiver app demo](https://mischegoss.github.io/exhale-agents/playground.html).
-- **Two of the 25 simulated attacks get through.** They are names that aren't in the customer's profile, and phone numbers with the digits spaced out. Every report lists both.
+- **This is a demo with made-up data. It isn't ready for real customers.** It needs much more testing first, including more runs on Claude and a security and privacy review of how data is stored and shared.
+- **The demo's answers are examples, not a test of Claude.** Claude wrote them once, in a Claude Code session, by following the same instructions and tools. They didn't come through the API. You can [record a run through the API](docs/how-it-works.md#recorded-real-runs).
+- **The automated tests use fixed rules in Claude's place.** They show that the checks, limits, and approvals work, not how well Claude writes.
+- **Two of the 25 simulated attacks get through.** They are names that aren't in the customer's profile, and phone numbers with the digits spaced out. Both could expose personal data, so they must be fixed before real use. Every report lists them.
+- **The crisis check reads only English.** It looks for a list of English phrases, so it misses other languages and wording that isn't on the list. Claude would then read the message. The crisis numbers are for the US only.
+- **The log has a limit.** It shows if someone edits a record. It can't yet detect that the newest records were removed or that the whole file was rewritten.
 
 ## Run it
 
 ```bash
 pip install -e ".[dev]"
-python -m exhale serve     # open http://127.0.0.1:8000 (no API key needed)
+python -m exhale serve     # open http://127.0.0.1:8000
 pytest                     # unit and integration tests
-python evals/run_all.py    # evals, simulated attacks, and the judge (the same check CI runs)
-python -m exhale autonomy  # how often people approved, edited, or rejected each agent's work
+python evals/run_all.py    # evals, simulated attacks, and the judge
 ```
 
-**More:** [How it works](docs/how-it-works.md) · [Caregiver app demo](https://mischegoss.github.io/exhale-agents/playground.html) · [Audit log](https://mischegoss.github.io/exhale-agents/audit.html)
+## More detail
+
+- [How it works](docs/how-it-works.md): every agent, the code, and the tests
+- [Controls](docs/controls.md): how the safeguards compare with NIST AI RMF, ISO/IEC 42001, and OWASP, and what is missing
+- [Developer playground](https://mischegoss.github.io/exhale-agents/playground.html): try your own messages and the simulated attacks, with your own API key if you like
 
 Everything here is fictional. No real person's data is used.

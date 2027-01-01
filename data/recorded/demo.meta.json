@@ -1,0 +1,7 @@
+{
+  "recorded": "December 31, 2026",
+  "model": "Claude Opus 5.6",
+  "backend": "claude-code",
+  "answers": 9,
+  "note": "Claude wrote these answers in a Claude Code session, following the app's own instructions and tools. They did not come through the API, and they are examples, not a test of Claude."
+}

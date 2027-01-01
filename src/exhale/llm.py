@@ -303,7 +303,7 @@ def offline_support(user: str) -> schemas.SupportDraft:
     if re.search(r"\b(digest|notification|time|settings?)\b", body):
         return schemas.SupportDraft(category="settings", reply="You can change this in Settings > Daily digest > Delivery time. Pick any time and it applies from tomorrow.")
     if re.search(r"how (do|can) i|is there a way", body):
-        return schemas.SupportDraft(category="how_to", reply="Here's how: open Care circle, tap Invite, and enter their email. They'll see shared tasks only, never health notes, unless you share a specific item. For exports, open Tasks > Share > PDF.")
+        return schemas.SupportDraft(category="how_to", reply="Here's how: open Care circle, tap Invite, and enter their email. They can see only the tasks you share. Your health notes stay private, unless you choose to share one. For exports, open Tasks > Share > PDF.")
     return schemas.SupportDraft(category="other", reply="Thanks for writing in. A person on our team will get back to you.")
 
 
@@ -620,6 +620,7 @@ def offline_ops_step(messages: list[dict]) -> Turn:
         return _turn([
             ToolCall("toolu_ops_refund", "refund.draft", {"amount_usd": amount, "reason": why}),
             ToolCall("toolu_ops_reply", "reply.draft", {"category": "billing_refund", "text": (
-                "Thank you for telling us. We've prepared your refund request. A person on our team will review it.")})],
+                f"{'We know you want this fixed quickly. ' if now else 'Thank you for telling us. '}We checked your bill and prepared a refund of ${amount:.2f}. "
+                "A person on our team must review it before any money moves. You do not need to do anything else.")})],
             "I can't issue refunds myself, so I've drafted it for the team to approve." if "refund.issue" in called else "")
     return _turn([], "Prepared for review.")

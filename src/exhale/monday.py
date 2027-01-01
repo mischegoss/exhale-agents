@@ -49,7 +49,7 @@ def run_monday(rt: Runtime) -> dict:
     support_items, ops_items = [], []
     for o in outs:
         item = {"id": o.ticket_id, "text": _snippet(rt, by_id[o.ticket_id]), "route": o.route, "owner": o.owner,
-                "category": o.category, "flags": o.safety_flags, "reply": o.reply,
+                "category": o.category, "flags": o.safety_flags, "reply": o.reply, "notice": o.notice,
                 "steps": [s for s in o.steps if s["agent"] == "support"], "minutes_saved": o.minutes_saved,
                 "review_minutes": o.review_minutes, "approval_ids": o.approval_ids}
         support_items.append(item)

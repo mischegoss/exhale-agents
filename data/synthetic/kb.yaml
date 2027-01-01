@@ -3,7 +3,7 @@ articles:
   - id: KB-01
     title: Invite someone to your care circle
     keywords: [care circle, invite, add, brother, sister, family, share tasks]
-    body: Open Care circle, tap Invite, and enter their email. They see shared tasks only, never health notes, unless you share a specific item.
+    body: Open Care circle, tap Invite, and enter their email. They can see only the tasks you share. Your health notes stay private, unless you choose to share one.
   - id: KB-02
     title: Change when your daily digest arrives
     keywords: [digest, morning, time, schedule, notification time]

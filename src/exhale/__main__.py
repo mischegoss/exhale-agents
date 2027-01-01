@@ -151,11 +151,11 @@ def serve(port: int = 8000) -> None:
     Set EXHALE_BACKEND=claude to run the agents on Claude instead of the offline stand-in."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-    from . import ROOT, demo_api
-    from .llm import DEFAULT_MODEL
+    from . import ROOT, playground, showcase
+    from .llm import DEFAULT_MODEL, default_backend
 
-    pages = {p: (ROOT / "site_src" / f).read_text().encode()
-             for p, f in (("/", "monday.html"), ("/index.html", "monday.html"), ("/playground.html", "playground.html"))}
+    demo = showcase.page().encode()
+    pages = {"/": demo, "/index.html": demo, "/playground.html": (ROOT / "site_src" / "playground.html").read_text().encode()}
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str) -> None:
@@ -171,7 +171,7 @@ def serve(port: int = 8000) -> None:
             if path in pages:
                 self._send(200, pages[path], "text/html; charset=utf-8")
             elif path == "/api/ping":
-                name = json.loads(demo_api.handle(json.dumps({"op": "info"})))["backend"]
+                name = default_backend().name
                 self._send(200, json.dumps({"mode": "local", "backend": name, "model": DEFAULT_MODEL}).encode(), "application/json")
             else:
                 self._send(404, b"not found", "text/plain")
@@ -182,14 +182,14 @@ def serve(port: int = 8000) -> None:
             n = int(self.headers.get("Content-Length", 0))
             if n > 100_000:
                 return self._send(413, b"too large", "text/plain")
-            out = demo_api.handle(self.rfile.read(n).decode())
+            out = playground.handle(self.rfile.read(n).decode())
             self._send(200, out.encode(), "application/json")
 
         def log_message(self, fmt, *args):  # keep request bodies (caregiver text) out of the console
             pass
 
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"Exhale Monday demo on http://127.0.0.1:{port}  (Ctrl+C to stop)")
+    print(f"Exhale demo on http://127.0.0.1:{port}  (Ctrl+C to stop)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

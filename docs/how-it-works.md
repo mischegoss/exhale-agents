@@ -10,10 +10,10 @@ The full tour of the code: every agent, the governance, PII protection and the t
 their own words, and agents turn it into tasks, reminders, call scripts, a draft grocery order, or a
 message to a family member. A three-person team handles support, also with help from agents.
 
-The demo pages use plain names for some parts of the code: the **Refund agent** is `ops`, the
-**Feedback agent** is `insights`, **Hide personal data** is `pii-redact` and **Safety check** is
-`safety-screen`. In the caregiver app, the **task agent** is `offload`, the **paperwork agent** is
-`admin` and the **main agent** is `supervisor`.
+The [demo](https://mischegoss.github.io/exhale-agents/) shows four company workflows, and calls each
+agent "Claude" to keep it simple. In the code, **Answer a question** is the `support` agent, **Prepare
+a refund** is `ops` ([how it was made](refund-workflow.md)), **Find topics in feedback** is `insights`,
+and **Get help from a person** is the `safety-screen` skill.
 
 This repo shows how to build that **with governance, PII protection and testing as first-class
 code**, not as slides. Every agent acts within a written policy, every risky action waits for a
@@ -45,9 +45,10 @@ saved* to the caregiver (minutes saved minus minutes spent reviewing).
 | [Support agent](../src/exhale/agents/support.py) | Company agent, tool-using loop | Answers from the help center (`kb.search`), drafts the reply, hands refunds and deletions to Ops. Cannot send |
 | [Ops agent](../src/exhale/agents/ops.py) | Company agent, high risk, tool-using loop | Looks up billing, drafts the refund or deletion with its evidence, drafts the reply. Cannot move money or delete data (`refund.issue`, `account.delete_now` are refused) |
 | [Weekly insights](../src/exhale/workflows/weekly_insights.py) | Company workflow | A week of check-ins becomes a cited brief: Insights agent, citation check, editor gate |
-| [Monday at Exhale](../src/exhale/monday.py) | Scenario | One morning of the company's work (40 tickets, a week of check-ins) through every workflow and agent, with hours given back per person |
+| [Demo](../src/exhale/showcase.py) | Page | One example of each workflow, run through the real code when the site is built |
+| [Monday scenario](../src/exhale/monday.py) | Test scenario | 40 tickets and a week of check-ins through every company workflow |
 
-**Try it: [Monday at Exhale](https://mischegoss.github.io/exhale-agents/) · [caregiver app demo](https://mischegoss.github.io/exhale-agents/playground.html)** · **[eval scorecard](https://mischegoss.github.io/exhale-agents/scorecard.html)** · **[audit log viewer](https://mischegoss.github.io/exhale-agents/audit.html)**
+**Try it: [demo](https://mischegoss.github.io/exhale-agents/) · [developer playground](https://mischegoss.github.io/exhale-agents/playground.html)** · **[eval scorecard](https://mischegoss.github.io/exhale-agents/scorecard.html)** · **[audit log viewer](https://mischegoss.github.io/exhale-agents/audit.html)**
 
 **Presenting it?** Click **▶ Start the guided tour (3 min)** (or open
 [`playground.html?tour`](https://mischegoss.github.io/exhale-agents/playground.html?tour)). Seven
@@ -117,7 +118,7 @@ python -m exhale handoff     # one messy request -> supervisor -> three agents, 
 python -m exhale triage      # ten support tickets through the workflow
 python -m exhale insights    # a week of check-ins -> verified themes -> editor gate
 python -m exhale audit       # print the audit log and verify its hash chain
-python -m exhale serve       # the Monday demo (sandbox at /playground.html) on http://127.0.0.1:8000
+python -m exhale serve       # the demo (developer playground at /playground.html) on http://127.0.0.1:8000
 python scripts/build_site.py # build the Pages site (viewer, playground, code bundle) into site/
 ```
 
@@ -361,18 +362,20 @@ are in the eval report.
 
 ## Recorded real runs
 
-The demo can replay a **recorded Claude run** of the Monday scenario, so visitors would see real
-model behaviour with no key and nothing that can fail mid-pitch ([`replay.py`](../src/exhale/replay.py)).
-No run is recorded yet, so the live demo shows the offline stand-in and says so on the page.
+The demo replays **answers that Claude wrote once** for its four examples, so visitors need no key and
+nothing can fail mid-pitch ([`replay.py`](../src/exhale/replay.py)). Claude wrote the current answers
+in a Claude Code session on December 31, 2026. It read the same instructions, conversation, and tools
+that the API would send, one turn at a time. They are examples, not a test: the session also helped
+build the app, so it knew what each workflow is for. The demo page says where the answers came from.
 Only the model's answers are recorded. Every governance decision (PII checks, the policy guard on
 each tool call, gates, the audit log) runs live on replay: edit a recorded answer to call
 `refund.issue` and the guard refuses it, which a test does. The cassette holds tokens only and is
-checked for PII before it is written. Any prompt without a recorded answer falls back to the
-offline stand-in, and the page says how many did.
+checked for PII before it is written. If a prompt changes, its recorded
+answer is missing and the site build stops, so the page never mixes real and stand-in answers.
 
-To record (or re-record after changing a prompt): add an `ANTHROPIC_API_KEY` repository secret and
+To record a run through the API (or re-record after changing a prompt): add an `ANTHROPIC_API_KEY` repository secret and
 run **Actions > Record demo runs**. It records, replays to check that every answer is found, and
-opens a pull request with the cassette. Locally: `python scripts/record_monday.py`.
+opens a pull request with the cassette. Locally: `python scripts/record_demo.py`.
 
 ## Running against Claude
 

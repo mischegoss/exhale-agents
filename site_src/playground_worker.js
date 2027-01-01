@@ -15,8 +15,8 @@ async function boot() {
   py.unpackArchive(buf, "zip", {extractDir: "/home/pyodide/exhale-agents"});
   progress(90, "Starting the agents…");
   py.runPython(`import sys; sys.path.insert(0, "/home/pyodide/exhale-agents/src")
-from exhale import demo_api`);
-  handle = py.globals.get("demo_api").handle;
+from exhale import playground`);
+  handle = py.globals.get("playground").handle;
   postMessage({type: "ready"});
 }
 

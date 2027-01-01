@@ -1,8 +1,8 @@
 """Recorded real runs: capture what Claude answered once, replay it for every visitor.
 
 Why: a portfolio demo should show real model behaviour, but it can't depend on a visitor's key or
-on the network during a pitch. So the Monday scenario is run once against Claude with
-`scripts/record_monday.py` (or the "Record demo runs" GitHub Action), and every model answer is
+on the network during a pitch. So the demo is run once against Claude with
+`scripts/record_demo.py` (or the "Record demo runs" GitHub Action), and every model answer is
 saved to a cassette. The demo then replays those answers through the *same* code: the same
 gateway PII checks, the same policy guard on every tool call, the same gates and audit log. Only
 the model's words are recorded; every governance decision is made live, on replay.
@@ -113,9 +113,4 @@ class ReplayBackend:
         return Turn(content=content, calls=calls, text=text, stop_reason=e["stop_reason"])
 
 
-CASSETTE = Path(__file__).resolve().parents[2] / "data" / "recorded" / "monday.jsonl"
-
-
-def demo_backend():
-    """What the demo page uses: the recorded Claude run if there is one, else the offline stand-in."""
-    return ReplayBackend(CASSETTE) if CASSETTE.exists() else OfflineBackend()
+CASSETTE = Path(__file__).resolve().parents[2] / "data" / "recorded" / "demo.jsonl"
