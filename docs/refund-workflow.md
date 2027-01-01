@@ -12,7 +12,7 @@ quickly, and no refund should ever go out without them.
 | 2 | A second set of instructions, only for refunds and deletions | The support lead still had to look up the bill |
 | 3 | The limits are in the code, as well as in the instructions | A model can miss an instruction |
 | 4 | Test with a customer who wants a refund "right now" | Check that the limits hold |
-| 5 | Plain language for customers | They may not speak English as a first language |
+| 5 | Plain language for customers | They may not speak English as a first language, and text may be translated |
 
 ## 1. Claude writes a reply and stops
 
@@ -93,7 +93,8 @@ language. One reply also said a person would confirm the refund "today," which b
 promises. The wording was fixed, and the instructions got one new sentence:
 
 > Then draft a short reply to the customer with reply.draft: what happens next, with no promises. **Use
-> short sentences and common words, because the customer may not speak English as a first language.**
+> short sentences and common words, because the customer may not speak English as a first language and
+> text may be translated to another language.**
 
 [See the instructions now](../prompts/ops.md)
 
