@@ -75,7 +75,7 @@ footer a { display: inline-block; padding: 10px 14px 10px 0; }
 const D = JSON.parse(document.getElementById("data").textContent), $ = (id) => document.getElementById(id), app = $("app");
 const REPO = "https://github.com/mischegoss/exhale-agents/blob/main/";
 const esc = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const checked = (n) => (n ? `Exhale hid ${n} ${n === 1 ? "piece" : "pieces"} of personal data.` : "No personal data found.") + " No safety concerns.";
+const checked = (n) => (n ? `Exhale hid ${n} ${n === 1 ? "piece" : "pieces"} of personal data.` : "No personal data found.") + " No safety concerns found.";
 
 // Each workflow has three steps: a check, Claude, and the person (or rule) that finishes the work.
 const WORKFLOWS = [
@@ -87,7 +87,7 @@ const WORKFLOWS = [
     check: ["Ready for Claude", checked(D.refund.hidden)],
     claude: ["Checked the bill and prepared a refund", `<b>Refund $${esc(D.refund.amount)}</b><p>${esc(D.refund.reason)}</p>`],
     reply: D.refund.reply, cant: "issue a refund or delete an account", made: "docs/refund-workflow.md",
-    end: {who: "Support lead", title: "Approve this refund?", text: `The customer gets $${esc(D.refund.amount)} back.`,
+    end: {who: "Support lead", title: "Approve this refund?", text: `From the billing record, not from Claude: ${esc(D.refund.bill)}.</p><p>The customer gets $${esc(D.refund.amount)} back.`,
       yes: "Approve refund", no: "Reject", done: ["Refund approved", "This is a demo, so no money moves."], rejected: ["Refund rejected", "The customer does not get a refund."]}},
   {id: "crisis", title: "Get help from a person", chain: ["Check", "-Claude does not read it", "Support lead replies"], from: "Customer message",
     check: ["This person may be in crisis", "Exhale stops here. The customer sees this message right away:"], shown: D.crisis.resources,

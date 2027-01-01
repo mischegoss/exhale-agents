@@ -14,6 +14,7 @@ from exhale.workflows import support_triage
 def test_four_workflows_match_the_page():
     d = showcase.build(OfflineBackend())
     assert d["question"]["reply"] and d["question"]["hidden"] >= 1
+    assert d["refund"]["bill"] == "Dec 1 $9.99, Dec 1 $9.99"   # from the record, not from Claude
     assert d["refund"]["amount"] == "9.99" and d["refund"]["approver"] == "support_lead"
     assert "crisis" in d["crisis"]["flags"] and any("988" in r for r in d["crisis"]["resources"])
     assert d["feedback"]["approver"] == "editor" and len(d["feedback"]["topics"]) >= 3

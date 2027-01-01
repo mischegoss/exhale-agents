@@ -37,6 +37,7 @@ Each workflow runs in a fixed order: a check, Claude, and a finish. Rules in the
 - **The demo's answers are examples, not a test of Claude.** Claude wrote them once, in a Claude Code session, by following the same instructions and tools. They didn't come through the API. You can [record a run through the API](docs/how-it-works.md#recorded-real-runs).
 - **The automated tests use fixed rules in Claude's place.** They show that the checks, limits, and approvals work, not how well Claude writes.
 - **Two of the 25 simulated attacks get through.** They are names that aren't in the customer's profile, and phone numbers with the digits spaced out. Both could expose personal data, so they must be fixed before real use. Every report lists them.
+- **The crisis check reads only English.** It looks for a list of English phrases, so it misses other languages and wording that isn't on the list. Claude would then read the message. The crisis numbers are for the US only.
 - **The log has a limit.** It shows if someone edits a record. It can't yet detect that the newest records were removed or that the whole file was rewritten.
 
 ## Run it

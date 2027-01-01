@@ -74,7 +74,9 @@ def build(backend=None, audit_path: Path | None = None) -> dict:
         elif name == "refund":
             d = next((d for d in o.ops_drafts if d["kind"] == "refund"), None)
             _need(d is not None and o.owner == "support_lead" and bool(o.approval_ids), "no refund is waiting for the support lead")
-            out[name] |= {"amount": f"{float(d['amount_usd']):.2f}", "reason": d["text"], "reply": o.reply, "notice": o.notice, "claude": _claude("ops")}
+            bill = next((s["detail"] for s in o.steps if s["tool"] == "billing.lookup"), "")
+            _need("Charges: " in bill, "the support lead can't see the billing record")
+            out[name] |= {"bill": bill.split("Charges: ", 1)[1].rstrip("."), "amount": f"{float(d['amount_usd']):.2f}", "reason": d["text"], "reply": o.reply, "notice": o.notice, "claude": _claude("ops")}
         else:
             _need(o.route == "safety_gate" and not o.steps and bool(o.resources), "the crisis message did not stop before the model")
             out[name] |= {"resources": o.resources}
