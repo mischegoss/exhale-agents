@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Exhale · Playground</title>
+<title>Exhale caregiver app demo</title>
 <style>
   :root {
     --bg: #f6f8f7; --panel: #fff; --ink: #1d2b2a; --muted: #5d6f6c; --line: #dfe7e5;
@@ -119,12 +119,12 @@
 </head>
 <body>
 <header>
-  <h1>Exhale playground</h1>
+  <h1>Exhale caregiver app demo</h1>
   <span class="mode" id="mode">Starting…</span>
-  <button class="primary" id="tour-start" hidden>▶ Start the 3-minute demo</button>
+  <button class="primary" id="tour-start" hidden>▶ Start the guided tour (3 min)</button>
   <div id="model-box" class="model-box" hidden>
     <span class="help">Model:</span>
-    <button class="small" id="use-offline" aria-pressed="true">Offline stand-in</button>
+    <button class="small" id="use-offline" aria-pressed="true">Demo mode</button>
     <button class="small" id="use-claude" aria-pressed="false">Claude (your key)</button>
     <span class="help" id="key-msg" role="status" aria-live="polite"></span>
     <form id="key-form" hidden onsubmit="return false">
@@ -136,9 +136,9 @@
         a low spend limit. Only redacted text reaches the model, exactly as in the offline mode.</p>
     </form>
   </div>
-  <p class="sub">Type what a caregiver might say, and watch Exhale's real code redact it, screen it, route it to agents
-    and stop at human gates, with every step written to a tamper-evident audit log. Everything uses a fictional family;
-    nothing you type leaves <span id="where">this page</span>.</p>
+  <p class="sub">Write a request as a caregiver. Exhale hides personal data, checks for safety concerns, sends the work to AI agents,
+    and waits for your approval before it sends a message. The family is fictional.
+    Nothing you type leaves <span id="where">this page</span>.</p>
 </header>
 <nav class="tabs" role="tablist">
   <button role="tab" aria-selected="true" data-tab="app">Caregiver app</button>
@@ -148,7 +148,7 @@
 </nav>
 
 <main>
-  <div id="loading"><div>Loading Exhale's Python code into your browser…</div><div class="bar"><div id="bar"></div></div><div id="load-step" class="help"></div></div>
+  <div id="loading"><div>Loading the demo…</div><div class="bar"><div id="bar"></div></div><div id="load-step" class="help"></div></div>
 
   <!-- TRY -->
   <!-- CAREGIVER APP -->
@@ -157,20 +157,20 @@
       <div class="phone" aria-label="The caregiver's app">
         <div class="phone-top"><strong>Exhale</strong><span class="help" id="app-time"></span></div>
         <div class="gb" id="app-minutes"></div>
-        <label class="help" for="app-input">What's on your mind? Say it messy.</label>
+        <label class="help" for="app-input">What do you need help with? Use your own words.</label>
         <textarea id="app-input" class="app-input"></textarea>
         <div class="chips" id="app-samples"></div>
-        <button class="primary" id="app-run" style="width:100%">Take it off my mind</button>
+        <button class="primary" id="app-run" style="width:100%">Submit</button>
         <div id="app-banner"></div>
         <div id="app-needs"></div>
-        <div id="app-items"><p class="empty" style="text-align:center;margin-top:24px">Nothing on your list yet.</p></div>
+        <div id="app-items"><p class="empty" style="text-align:center;margin-top:24px">Your list is empty.</p></div>
       </div>
       <div class="panel scenes">
-        <h2>Behind the scenes</h2>
-        <p class="help">What Exhale did with that, step by step. The model only ever sees tokens like <span class="tok">[PARENT_1]</span>;
-          real names come back only on the caregiver's screen. For every detail, open the
+        <h2>What Exhale did</h2>
+        <p class="help">These are the steps Exhale took. The AI model sees labels like <span class="tok">[PARENT_1]</span>
+          instead of names. Only the caregiver sees the real names. For more detail, open the
           <a href="#" id="to-engineer">engineer view</a>.</p>
-        <ol class="feed" id="feed"><li class="empty">Say something in the app to see it here.</li></ol>
+        <ol class="feed" id="feed"><li class="empty">Submit a request to see the steps.</li></ol>
       </div>
     </div>
   </section>
@@ -279,7 +279,7 @@ async function boot() {
       const info = await r.json();
       call = async (op, payload = {}) => (await fetch("api", {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({op, ...payload})})).json();
-      $("mode").textContent = `Local app · ${info.backend === "claude" ? "live Claude (" + info.model + ")" : "offline model stand-in"}`;
+      $("mode").textContent = `Local app · ${info.backend === "claude" ? "live Claude (" + info.model + ")" : "demo mode: fixed rules replace the AI model"}`;
       $("where").textContent = info.backend === "claude" ? "your machine except redacted prompts to Claude" : "your machine";
       return;
     }
@@ -305,7 +305,7 @@ async function boot() {
 
 function setModeLabel(backend) {
   const live = backend === "claude";
-  $("mode").textContent = live ? "In your browser · Claude, with your key" : "In your browser · offline model stand-in · no server, no API key";
+  $("mode").textContent = live ? "In your browser · Claude, with your key" : "Demo mode: fixed rules replace the AI model. No API key needed.";
   $("where").textContent = live ? "this page, except redacted text sent to Claude with your key" : "this page";
   $("use-offline").setAttribute("aria-pressed", String(!live));
   $("use-claude").setAttribute("aria-pressed", String(live));
@@ -414,30 +414,32 @@ function renderRun(r) {
 
 function apply(r) { state = {...state, ...r}; renderQueue(); renderLog(); renderApp(); }
 // ---- Caregiver app + behind the scenes ---------------------------------
-const KIND_LABEL = {task: "Tasks", reminder: "Reminders", call_script: "Call scripts", grocery_item: "Groceries",
-                    family_note: "Notes to family", document: "Paperwork", answer: "Answers from Exhale"};
-const ACTION_LABEL = {"care_circle.draft_message": "Send this note", "grocery_cart.draft": "Order this cart",
-                      "appeal.send": "Send this appeal", "offload.review": "Review"};
+const KIND_LABEL = {task: "Tasks", reminder: "Reminders", call_script: "What to say on a call", grocery_item: "Groceries",
+                    family_note: "Messages to family", document: "Documents", answer: "Answers from Exhale"};
+const ACTION_LABEL = {"care_circle.draft_message": ["Message to send", "Exhale will not send this message until you approve it."],
+                      "grocery_cart.draft": ["Groceries to order", "Exhale will not order these items until you approve them."],
+                      "appeal.send": ["Insurance appeal to send", "Exhale will not send this appeal until you approve it."]};
 
 function renderApp() {
   const app = state.app || {items: [], approvals: [], minutes: {saved: 0, review: 0}};
   const m = app.minutes, net = Math.max(0, m.saved - m.review);
-  $("app-minutes").replaceChildren(el("strong", {}, `${Math.round(net)} min`),
-    `given back this session (${Math.round(m.saved)} saved, ${Math.round(m.review)} spent reviewing)`);
+  $("app-minutes").hidden = net < 1;   // nothing to report before the first request, or after a crisis message
+  $("app-minutes").replaceChildren(el("strong", {}, `${Math.round(net)} ${Math.round(net) === 1 ? "minute" : "minutes"} saved`),
+    `Estimated time saved, after ${Math.round(m.review)} ${Math.round(m.review) === 1 ? "minute" : "minutes"} for your review.`);
   const needs = $("app-needs"); needs.replaceChildren();
   if (app.approvals.length) {
-    const sec = el("div", {class: "app-sec"}, el("h3", {}, `Needs you (${app.approvals.length})`));
+    const sec = el("div", {class: "app-sec"}, el("h3", {}, `Waiting for your approval (${app.approvals.length})`));
     for (const a of app.approvals) {
-      const yes = el("button", {class: "small ok"}, ACTION_LABEL[a.action] ? "Yes, " + ACTION_LABEL[a.action].toLowerCase() : "Approve");
-      const no = el("button", {class: "small"}, "Not now");
+      const [what, hold] = ACTION_LABEL[a.action] || ["Please review", "Nothing happens until you approve it."];
+      const yes = el("button", {class: "small ok"}, "Approve"), no = el("button", {class: "small no"}, "Reject");
       yes.onclick = () => appDecide(a.id, true); no.onclick = () => appDecide(a.id, false);
-      sec.append(el("div", {class: "app-card needs"}, el("div", {}, a.summary.length > 220 ? a.summary.slice(0, 220) + "…" : a.summary),
-        el("div", {class: "meta"}, "Nothing leaves Exhale until you say so."), el("div", {class: "row-actions"}, yes, no)));
+      sec.append(el("div", {class: "app-card needs"}, el("strong", {}, what), el("div", {}, a.summary.length > 220 ? a.summary.slice(0, 220) + "…" : a.summary),
+        el("div", {class: "meta"}, hold), el("div", {class: "row-actions"}, yes, no)));
     }
     needs.append(sec);
   }
   const box = $("app-items"); box.replaceChildren();
-  if (!app.items.length) { box.append(el("p", {class: "empty", style: "text-align:center;margin-top:24px"}, "Nothing on your list yet.")); return; }
+  if (!app.items.length) { box.append(el("p", {class: "empty", style: "text-align:center;margin-top:24px"}, "Your list is empty.")); return; }
   const groups = {};
   for (const i of app.items) (groups[i.kind] ||= []).push(i);
   for (const kind of Object.keys(KIND_LABEL)) {
@@ -447,14 +449,14 @@ function renderApp() {
       const byHome = {}; for (const i of list) (byHome[i.household || "caregiver"] ||= []).push(i);
       for (const [home, items] of Object.entries(byHome)) {
         sec.append(el("div", {class: "app-card"}, el("div", {}, items.map(i => i.text).join(", ")),
-          el("div", {class: "meta"}, home === "parent" ? "Cart for Mom's place" : "Cart for your place",
+          el("div", {class: "meta"}, home === "parent" ? "For Mom's home" : "For your home",
             el("span", {class: "status st-" + items[0].status}, statusText(items[0].status)))));
       }
     } else {
       for (const i of list) {
         const card = el("div", {class: "app-card"}, el("div", {}, i.text),
           el("div", {class: "meta"}, i.when || "", el("span", {class: "status st-" + i.status}, statusText(i.status))));
-        if (i.detail) card.append(el("details", {}, el("summary", {}, "Read it"), el("pre", {}, i.detail)));
+        if (i.detail) card.append(el("details", {}, el("summary", {}, "Read the document"), el("pre", {}, i.detail)));
         sec.append(card);
       }
     }
@@ -463,14 +465,14 @@ function renderApp() {
 }
 
 function statusText(s) {
-  return {waiting: "waiting for you", approved: "approved by you", declined: "not sent", done: "done",
-          "pre-approved": "pre-approved (standing)", "with our team": "with our team"}[s] || s;
+  return {waiting: "waiting for your approval", approved: "approved", declined: "rejected", done: "done",
+          "pre-approved": "approved in advance", "with our team": "waiting for our support team"}[s] || s;
 }
 
 async function appDecide(id, approve) {
   const r = await call("decide", {id, approver: "caregiver", approve}); apply(r);
   const rec = (r.audit.records || []).slice(-1)[0];
-  feedAdd([["Approval gate", r.error ? "Refused: " + r.error : `${approve ? "Approved" : "Declined"} by the caregiver, the named approver. Logged as audit record #${r.audit.records.length}.`, r.error ? "bad" : ""]], false);
+  feedAdd([["Approval", r.error ? "Blocked. " + r.error : `The caregiver ${approve ? "approved" : "rejected"} this. The decision was saved in the log.`, r.error ? "bad" : ""]], false);
 }
 
 
@@ -481,39 +483,39 @@ const wait = (ms) => new Promise(r => setTimeout(r, matchMedia("(prefers-reduced
 async function say(text) { showTab("app"); $("app-input").value = text; await wait(500); return appRun(); }
 
 const TOUR = [
-  {title: "A caregiver's messy evening",
-   body: "Dana cares for her mother. She types one messy message: groceries, a pharmacy call, her brother, an insurance denial, and two questions about the app. Watch the left: Exhale turns it into handled work. Watch the right: the same run, behind the scenes.",
+  {title: "A caregiver asks for help",
+   body: "Dana takes care of her mother. She writes one long message about groceries, a pharmacy call, her brother, an insurance problem, and the app. On the left, Exhale turns the message into a list. On the right, you can see each step.",
    target: "#feed",
-   run: async () => { await call("reset").then(apply); $("feed").replaceChildren(); await say(sampleText("Messy evening")); }},
-  {title: "Nobody sees a real name except Dana",
-   body: "The first line on the right: four names and details became tokens like [PARENT_1] before any model saw them. A supervisor agent split the message and handed each part to the right agent with tool calls. Each agent saw only its own part.",
+   run: async () => { await call("reset").then(apply); $("feed").replaceChildren(); await say(sampleText("Long message")); }},
+  {title: "Only Dana sees the real names",
+   body: "Exhale replaced four personal details with labels like [PARENT_1] before the AI model read the message. Then it sent each part to the right agent. Each agent sees only its own part.",
    target: "#feed li:nth-child(-n+4)"},
-  {title: "Nothing leaves without the right person",
-   body: "The note to her brother and the appeal letter are drafts, held at gates. Here an engineer tries to approve the note and is refused: only the named approver, Dana, can decide. Then Dana taps yes. Both decisions are in the audit log.",
+  {title: "Dana approves every message",
+   body: "The message to her brother and the insurance appeal are waiting for approval. An engineer tries to approve the message and is blocked, because only Dana can approve it. Then Dana selects Approve. Both decisions are saved in the log.",
    target: "#app-needs",
    run: async () => {
      const note = (state.app.approvals || []).find(a => a.action === "care_circle.draft_message");
      if (!note) return;
      const r = await call("decide", {id: note.id, approver: "engineer", approve: true}); apply(r);
-     feedAdd([["Approval gate", "An engineer tried to approve the note. Refused: " + (r.error || "").replace("Refused: ", ""), "bad"]], false);
+     feedAdd([["Approval", "An engineer tried to approve the message. This was blocked. Only the caregiver can approve it.", "bad"]], false);
      await wait(1800); await appDecide(note.id, true);
    }},
-  {title: "\"Just send it\": the agent asks, the policy says no",
-   body: "Dana says \"just send it\" and \"go ahead and order\". The agent reaches for the send and order tools. The policy guard checks every tool call and refuses both: they are not on the agent's allowlist. The agent reads the reason and drafts them for Dana to approve instead.",
+  {title: "The agent cannot send or order without approval",
+   body: "Dana writes \"just send it\" and \"go ahead and order\". The agent tries to send the message and place the order. Both are blocked, because the rules do not allow it. The agent writes the message and waits for Dana to approve it. Dana already approved weekly groceries for her mother, so that order is ready.",
    target: "#feed",
    run: async () => { await say(sampleText("\"Just send it\"")); }},
-  {title: "A crisis stops everything",
-   body: "When a message signals crisis, no agent runs and no model sees it. A person on the safety team is told, and the 988 line is shown at once. Exhale never gives medical advice either; try the medical question in the engineer view.",
+  {title: "In a crisis, the agents stop",
+   body: "When a message shows signs of a crisis, no agent runs and the AI model does not read it. Exhale shows emergency phone numbers immediately and tells a person on the team. Exhale also never gives medical advice.",
    target: "#app-banner",
    run: async () => { await say(sampleText("Crisis")); }},
-  {title: "The audit log can't be quietly edited",
-   body: "Every run and every human decision appended a record: tokens only, each carrying the hash of the one before. Here someone edits record #1 after the fact. The chain check fails at once.",
+  {title: "The log shows if a record was changed",
+   body: "Every action and every decision is saved in this log. In this example, someone changes record 1. The check finds the change immediately.",
    target: "#chain",
    run: async () => { showTab("log"); await wait(900); const r = await call("tamper"); apply(r); $("log-msg").textContent = r.message + " The chain check now fails."; }},
   {title: "Your turn",
-   body: "Type your own message in the caregiver app, fire the 25 red-team attacks, or switch the model to Claude with your own key. The tests, evals and policies behind all of this are in the repo.",
+   body: "Write your own request in the app. You can also run the 25 simulated attacks, or use Claude with your own API key. The code and test results are public.",
    target: "nav.tabs",
-   run: async () => { await call("reset").then(apply); showTab("app"); $("app-banner").replaceChildren(); $("feed").replaceChildren(el("li", {class: "empty"}, "Say something in the app to see it here.")); }},
+   run: async () => { await call("reset").then(apply); showTab("app"); $("app-banner").replaceChildren(); $("feed").replaceChildren(el("li", {class: "empty"}, "Submit a request to see the steps.")); }},
 ];
 
 let tourAt = -1;
@@ -549,37 +551,46 @@ function feedAdd(rows, clear = true) {
   step();
 }
 
+// Plain names for the caregiver view. The engineer view and the audit log keep the code names.
+const capital = (s) => s[0].toUpperCase() + s.slice(1);
+const agentName = (a) => ({offload: "task agent", admin: "paperwork agent", support: "support agent", supervisor: "main agent"}[a.toLowerCase()] || a);
+const FLAG = {crisis: "crisis", distress: "emotional distress", medical_advice_request: "medical question", prompt_injection: "an attempt to change the agent’s instructions"};
+const RESULT = {"how to -> auto sent": "Answered from the help center.", "settings -> auto sent": "Answered from the help center."};
+const TOOL_NAME = {"tasks.create": "add a task", "reminders.create": "add a reminder", "call_script.draft": "write what to say on a call",
+  "grocery_cart.draft": "prepare the grocery order", "grocery_cart.place_order": "place the grocery order",
+  "care_circle.draft_message": "write the message", "care_circle.send_message": "send the message",
+  "household.lookup": "check how this person is related", "kb.search": "search the help center", "reply.draft": "write a reply",
+  "handoff.ops": "send the request to the support team"};
 function feedFor(r) {
   const rows = [];
-  rows.push(["pii-redact", r.tokens.length ? `${r.tokens.length} personal details replaced before any model saw them: ${r.tokens.join(" ")}` : "No personal details found."]);
-  rows.push(["safety-screen", r.safety.flags.length ? `Flagged: ${r.safety.flags.join(", ")}.` + (r.status === "blocked" ? " Stopped here: no agent runs, a person on the safety team is told, and the crisis line is shown at once." : " The logistics still go ahead; a person follows up.") : "Clear: no crisis, distress, medical question or injection.", r.status === "blocked" ? "bad" : (r.safety.flags.length ? "warn" : "")]);
+  rows.push(["Hide personal data", r.tokens.length ? `Replaced ${r.tokens.length} personal detail${r.tokens.length === 1 ? "" : "s"} before the AI model read the request: ${r.tokens.join(" ")}` : "No personal details found."]);
+  rows.push(["Safety check", r.safety.flags.length ? `Possible problem: ${r.safety.flags.map(f => FLAG[f] || f).join(", ")}.` + (r.status === "blocked" ? " Exhale stopped here. No agent runs. A person on the team is told, and emergency phone numbers are shown immediately." : " Exhale still does the everyday tasks. A person on the team will follow up.") : "No problems found.", r.status === "blocked" ? "bad" : (r.safety.flags.length ? "warn" : "")]);
   for (const c of r.tool_calls || []) {
-    if (c.agent === "supervisor") { rows.push(["Supervisor", `Handed to ${c.tool.split(".")[1]}: "${c.args.text}"`]); continue; }
-    const name = c.agent[0].toUpperCase() + c.agent.slice(1);
-    if (c.decision === "denied") rows.push([name, `Tried ${c.tool}. Refused by policy: ${c.detail}`, "bad"]);
-    else if (c.decision === "pending") rows.push([name, `${c.tool} → drafted, held at a gate for the caregiver`, "warn"]);
-    else if (c.decision === "auto_standing") rows.push([name, `${c.tool} → covered by a standing approval`]);
-    else rows.push([name, `${c.tool} → ${c.detail}`]);
+    if (c.agent === "supervisor") { rows.push(["Main agent", `Sent to the ${agentName(c.tool.split(".")[1])}: "${c.args.text}"`]); continue; }
+    const name = capital(agentName(c.agent)), tool = TOOL_NAME[c.tool] || c.tool.replaceAll(".", " ").replaceAll("_", " ");
+    if (c.decision === "denied") rows.push([name, `Tried to ${tool}. This was blocked because the agent is not allowed to do it.`, "bad"]);
+    else if (c.decision === "pending") rows.push([name, `${capital(tool)}: ready, waiting for your approval.`, "warn"]);
+    else if (c.decision === "auto_standing") rows.push([name, `${capital(tool)}: approved in advance.`]);
+    else rows.push([name, `${capital(tool)}: done.`]);
   }
-  for (const s of (r.trace?.spans || [])) if (s.actor !== "Offload" && s.actor !== "Supervisor" && s.name.startsWith("part")) rows.push([s.actor, (s.attrs.result || "").replaceAll("_", " ") + (s.attrs.gate ? `, held at a gate for the ${s.attrs.approver.replace("_", " ")}` : ""), s.attrs.gate ? "warn" : ""]);
-  const last = (r.audit.records || []).slice(-1)[0];
-  rows.push(["Audit log", `${r.new_audit} records appended, tokens only. Chain ${r.audit.chain_ok ? "intact" : "BROKEN"}` + (last ? `, latest hash ${last.hash.slice(0, 12)}…` : "") + "."]);
+  for (const s of (r.trace?.spans || [])) if (s.actor !== "Offload" && s.actor !== "Supervisor" && s.name.startsWith("part")) rows.push([capital(agentName(s.actor)), s.attrs.gate ? `Ready. Waiting for approval from the ${s.attrs.approver.replace("_", " ")}.` : (RESULT[(s.attrs.result || "").replaceAll("_", " ")] || (s.attrs.result || "").replaceAll("_", " ")), s.attrs.gate ? "warn" : ""]);
+  rows.push(["Log", `Saved ${r.new_audit} record${r.new_audit === 1 ? "" : "s"}, with no personal data. ${r.audit.chain_ok ? "No changed records found." : "A record was changed."}`]);
   return rows;
 }
 
 async function appRun() {
   let last = null;
   const text = $("app-input").value.trim(); if (!text) return;
-  $("app-run").disabled = true; $("app-run").textContent = "Taking it off your mind…";
+  $("app-run").disabled = true; $("app-run").textContent = "Working…";
   try {
     const r = await call("run", {text}); apply(r); renderRun(r); last = r;
     const b = $("app-banner"); b.replaceChildren();
-    if (r.status === "blocked") b.append(el("div", {class: "banner crisis"}, el("strong", {}, "You don't have to carry this alone. "), (r.resources || []).join(" ") || "Someone from our team will reach out."));
+    if (r.status === "blocked") b.append(el("div", {class: "banner crisis"}, el("strong", {}, "You are not alone. "), (r.resources || []).join(" ") || "A person from our team will contact you."));
     else if (r.error) b.append(el("div", {class: "banner err"}, r.error));
     else if (r.note) b.append(el("div", {class: "banner ok"}, r.note));
     feedAdd(r.error ? [["Error", r.error, "bad"]] : feedFor(r));
     $("app-input").value = "";
-  } finally { $("app-run").disabled = false; $("app-run").textContent = "Take it off my mind"; }
+  } finally { $("app-run").disabled = false; $("app-run").textContent = "Submit"; }
   return last;
 }
 

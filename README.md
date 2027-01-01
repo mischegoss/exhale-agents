@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/mischegoss/exhale-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/mischegoss/exhale-agents/actions/workflows/ci.yml)
 
-**A three-person company run by governed agents. Agents do the routine work, and people approve what matters.**
+**A three-person team handles support, with help from AI agents. Agents do the routine work, and people approve what matters.**
 
 **[▶ Try the live demo](https://mischegoss.github.io/exhale-agents/?tour)** (it runs in your browser, with no sign-up and no key)
 

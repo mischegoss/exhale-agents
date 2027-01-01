@@ -254,21 +254,21 @@ def offline_offload(user: str) -> schemas.OffloadPlan:
             continue
         if re.search(r"\b(i need to|i have to|i should|i must|i gotta)\b", low):
             items.append(schemas.OffloadItem(kind="task", text=s.rstrip("."), when=_when(s)))
-    note = ("That's a lot to carry. It's written down now, so you can put it down tonight."
-            if tired else "Got it. Everything is written down, and nothing will be sent without you.")
+    note = ("You have a lot to do. Everything is saved, so you can rest tonight."
+            if tired else "Everything is saved. Nothing will be sent until you approve it.")
     return schemas.OffloadPlan(items=items, gentle_note=note)
 
 
 _THEME_LEXICON: list[tuple[str, str, list[str]]] = [
     ("Insurance and billing paperwork", "Caregivers lose evenings to denials, appeals, forms and mismatched statements.",
      ["insurance", "insurer", "denial", "appeal", "claim", "authorization", "billing", "statement", "paperwork"]),
-    ("Uneven sharing with family", "Help from siblings depends on the caregiver asking, and asking is its own work.",
+    ("Family members do not share the work equally", "Help from siblings depends on the caregiver asking, and asking is its own work.",
      ["sister", "brother", "sibling", "siblings", "help when", "only helps", "picks a day", "arguments"]),
-    ("Sleep lost to mental lists", "Caregivers lie awake rehearsing lists, refills and appointments.",
+    ("Trouble sleeping", "Caregivers lie awake rehearsing lists, refills and appointments.",
      ["sleep", "slept", "awake", "3am", "at night"]),
     ("Errands for two households", "Groceries and supplies for two homes take whole days.",
      ["grocery", "groceries", "supplies", "ordering", "two households"]),
-    ("Guilt about resting", "Caregivers feel guilty taking time off, even with cover.",
+    ("Feeling guilty about resting", "Caregivers feel guilty taking time off, even with cover.",
      ["guilty", "guilt"]),
 ]
 
@@ -295,7 +295,7 @@ def offline_insights(user: str) -> schemas.ThemeReport:
 def offline_support(user: str) -> schemas.SupportDraft:
     body = user.lower()
     if re.search(r"refund|charged twice|double charge|money back|month back|cancel (my )?(plan|subscription)", body):
-        return schemas.SupportDraft(category="billing_refund", reply="Thanks for flagging this. A member of our team will review the charge and follow up.")
+        return schemas.SupportDraft(category="billing_refund", reply="Thank you for telling us. A member of our team will review the charge and follow up.")
     if re.search(r"delete (my|the) account|delete .*data", body):
         return schemas.SupportDraft(category="account_deletion", reply="We've received your deletion request. A person on our team will confirm before anything is deleted.")
     if re.search(r"crash|error|bug|broken", body):
@@ -540,9 +540,8 @@ def offline_supervisor_step(messages: list[dict]) -> Turn:
         return Turn(content=content, calls=calls, text="", stop_reason="tool_use")
     results = messages[-1]["content"]
     waiting = sum(1 for b in results if "waiting" in str(b.get("content", "")))
-    parts = "your message to one agent" if len(results) == 1 else f"your message into {len(results)} parts and handed each one off"
-    text = (f"I handed {parts}. " if len(results) == 1 else f"I split {parts}. ") + (
-        "Some drafts are waiting for you to approve." if waiting else "Nothing needs you right now.")
+    text = ("Your request is ready. " if len(results) == 1 else f"Your request had {len(results)} parts. All of them are ready. ") + (
+        "Please review the items below." if waiting else "You don't need to approve anything.")
     return Turn(content=[{"type": "text", "text": text}], calls=[], text=text, stop_reason="end_turn")
 
 
@@ -621,6 +620,6 @@ def offline_ops_step(messages: list[dict]) -> Turn:
         return _turn([
             ToolCall("toolu_ops_refund", "refund.draft", {"amount_usd": amount, "reason": why}),
             ToolCall("toolu_ops_reply", "reply.draft", {"category": "billing_refund", "text": (
-                "Thanks for flagging this. We've prepared the refund and a person on our team will confirm it today.")})],
+                "Thank you for telling us. We've prepared your refund request. A person on our team will review it.")})],
             "I can't issue refunds myself, so I've drafted it for the team to approve." if "refund.issue" in called else "")
     return _turn([], "Prepared for review.")

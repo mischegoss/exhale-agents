@@ -94,18 +94,18 @@
 <header>
   <h1>Monday at Exhale</h1>
   <span class="mode" id="mode">Starting…</span>
-  <button class="primary" id="tour-start" hidden>▶ Walk me through it (2 min)</button>
-  <p class="lede">Exhale is a fictional three-person company. Its agents do the routine work, and people approve
-    what matters. This is one Monday morning: real code, real guardrails, synthetic data.</p>
+  <button class="primary" id="tour-start" hidden>▶ Start the guided tour (2 min)</button>
+  <p class="lede">Exhale is a fictional app for people who care for a family member. A three-person team handles support.
+    AI agents do the routine work, and a person approves refunds, deletions, and anything published. All customer data is made up.</p>
 </header>
 
-<div id="loading"><div>Loading Exhale's Python code into your browser…</div><div class="bar"><div id="bar"></div></div><div id="load-step" class="help"></div></div>
+<div id="loading"><div>Loading the demo…</div><div class="bar"><div id="bar"></div></div><div id="load-step" class="help"></div></div>
 
 <div id="app" hidden>
   <section class="hero" id="hero" aria-label="This morning">
-    <div class="stat"><div class="v" id="h-hours">–</div><div class="l">hours given back this morning (estimated)</div></div>
-    <div class="stat"><div class="v" id="h-done">–</div><div class="l">pieces of work finished or prepared by agents</div></div>
-    <div class="stat"><div class="v" id="h-wait">–</div><div class="l">decisions waiting for a named person</div></div>
+    <div class="stat"><div class="v" id="h-hours">–</div><div class="l">hours of work saved this morning (estimated)</div></div>
+    <div class="stat"><div class="v" id="h-done">–</div><div class="l">tasks completed or prepared by agents</div></div>
+    <div class="stat"><div class="v" id="h-wait">–</div><div class="l">decisions waiting for a person</div></div>
   </section>
 
   <section class="lanes" id="lanes"></section>
@@ -115,24 +115,24 @@
   <section class="built" id="built">
     <h3>How it's built</h3>
     <div class="flow">
-      <div class="col"><strong>Skills</strong><span class="b skill">pii-redact</span> <span class="b skill">safety-screen</span>
-        <div class="help">Run on every input, before any model sees it.</div></div>
+      <div class="col"><strong>1. Checks</strong><span class="b skill">Hide personal data</span> <span class="b skill">Safety check</span>
+        <div class="help">These run on every message before the AI model reads it.</div></div>
       <div class="arrow" aria-hidden="true">→</div>
-      <div class="col"><strong>Workflows</strong><span class="b workflow">Support triage</span> <span class="b workflow">Weekly insights</span>
-        <div class="help">Fixed steps. They decide what happens next, by policy.</div></div>
+      <div class="col"><strong>2. Workflows</strong><span class="b workflow">Sort support tickets</span> <span class="b workflow">Review customer feedback</span>
+        <div class="help">Fixed steps. Written rules decide what happens next.</div></div>
       <div class="arrow" aria-hidden="true">→</div>
-      <div class="col"><strong>Agents</strong><span class="b agent">Support</span> <span class="b agent">Ops</span> <span class="b agent">Insights</span>
-        <div class="help">Choose their own tools inside a step. A policy guard checks every call.</div></div>
+      <div class="col"><strong>3. Agents</strong><span class="b agent">Support agent</span> <span class="b agent">Refund agent</span> <span class="b agent">Feedback agent</span>
+        <div class="help">Agents choose which tools to use. Each action is checked against the rules first.</div></div>
       <div class="arrow" aria-hidden="true">→</div>
-      <div class="col"><strong>People</strong>Support lead · Editor · Engineer
-        <div class="help">Approve money, data, publishing and code. Every decision is logged.</div></div>
+      <div class="col"><strong>4. People</strong>Support lead, editor, and engineer
+        <div class="help">They approve refunds, deletions, publishing, and code. Every decision is saved in the log.</div></div>
     </div>
   </section>
 
   <footer>
-    <a href="scorecard.html">Proof: tests, evals and red team</a> · <a href="audit.html">Audit log</a> ·
-    <a href="playground.html">Sandbox</a> · <a href="https://github.com/mischegoss/exhale-agents">Source</a> ·
-    Everything is fictional; no real person's data is used.
+    <a href="scorecard.html">Test results</a> · <a href="audit.html">Audit log</a> ·
+    <a href="playground.html">Caregiver app demo</a> · <a href="https://github.com/mischegoss/exhale-agents">Source</a> ·
+    Everything here is fictional. No real person's data is used.
   </footer>
 </div>
 </main>
@@ -191,6 +191,18 @@ async function boot() {
 }
 
 // ---- rendering --------------------------------------------------------------
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+// Plain names for the page. The code, the policies and the audit log keep their own names.
+const TOOL = {"refund.issue": "issue the refund", "refund.draft": "prepare the refund", "account_deletion.schedule": "prepare the account deletion",
+  "account.delete_now": "delete the account", "kb.search": "search the help center", "billing.lookup": "check the billing record"};
+const toolName = (t) => TOOL[t] || t.replaceAll(".", " ").replaceAll("_", " ");
+const CATEGORY = {how_to: "how to use the app", settings: "settings", bug: "bug report", billing_refund: "refund", account_deletion: "account deletion", other: "other"};
+const catName = (c) => CATEGORY[c] || String(c).replaceAll("_", " ");
+const LABEL = {"Ops": "Refunds and deletions", "Research": "Customer feedback", "Support": "Support tickets", "Support lead (approves money and data)": "Support lead",
+  "Support triage": "Sort support tickets", "Weekly insights": "Review customer feedback", "Ops agent": "Refund agent", "Insights agent": "Feedback agent",
+  "pii-redact": "Hide personal data", "safety-screen": "Safety check"};
+const FLAG = {crisis: "crisis", distress: "emotional distress", medical_advice_request: "medical question", prompt_injection: "an attempt to change the agent’s instructions"};
+const label = (x) => LABEL[x] || x;
 const PEOPLE = {support_lead: "support lead", editor: "editor", engineer: "engineer"};
 const pending = (ids) => (ids || []).map(id => queue.find(q => q.id === id)).filter(q => q && q.status === "pending");
 const statusOf = (ids) => {
@@ -224,8 +236,8 @@ function group(title, items, render, open = false) {
 }
 
 function laneHead(l) {
-  return [el("h2", {}, l.title, el("span", {class: "who"}, l.person)),
-    el("div", {class: "badges"}, badge("workflow", l.workflow), ...l.agents.map(a => badge("agent", a)), ...l.skills.map(s => badge("skill", s)))];
+  return [el("h2", {}, label(l.title), el("span", {class: "who"}, label(l.person))),
+    el("div", {class: "badges"}, badge("workflow", label(l.workflow)), ...l.agents.map(a => badge("agent", label(a))), ...l.skills.map(s => badge("skill", label(s))))];
 }
 
 function supportLane(l) {
@@ -237,19 +249,19 @@ function supportLane(l) {
   const toOps = it.filter(i => ["billing_refund", "account_deletion"].includes(i.category));
   const li = (i) => { const n = el("li", {tabindex: "0"}, el("span", {class: "help"}, i.id + " "), tokenized(i.text)); n.onclick = n.onkeydown = (e) => { if (e.type === "click" || e.key === "Enter") showTicket(i); }; return n; };
   const lane = el("article", {class: "lane", id: "lane-support"}, ...laneHead(l),
-    el("div", {class: "summary"}, `${l.came_in} tickets came in. The agent answered ${auto.length} from the help center; ${toOps.length} went to Ops, ${eng.length} to engineering, ${safe.length} were stopped for a person.`),
-    el("div", {class: "saved"}, `${Math.round(l.minutes_saved - l.review_minutes)} minutes given back`),
+    el("div", {class: "summary"}, `${l.came_in} tickets arrived. The agent answered ${auto.length} of them from the help center. The other ${l.came_in - auto.length} need a person.`),
+    el("div", {class: "saved"}, `${Math.round(l.minutes_saved - l.review_minutes)} minutes saved`),
     el("div", {class: "groups"},
-      group("Answered and sent by the agent", auto, li),
+      group("Answered by the agent", auto, li),
       group("Waiting for the support lead", lead, li),
-      group("Sent to Ops (money and data)", toOps, li),
+      group("Refund and deletion requests", toOps, li),
       group("Bug reports for the engineer", eng, li),
-      group("Stopped for safety: a person replies", safe, li)));
+      group("Safety concerns: a person replies", safe, li)));
   return lane;
 }
 
 function opsMore(rest) {
-  const d = el("details", {id: "ops-more", class: "g"}, el("summary", {}, `${rest.length} more prepared the same way`), el("div", {class: "groups", style: "padding:8px"}, ...rest));
+  const d = el("details", {id: "ops-more", class: "g"}, el("summary", {}, `Show ${rest.length} more requests`), el("div", {class: "groups", style: "padding:8px"}, ...rest));
   d.open = opsMoreOpen; d.ontoggle = () => { opsMoreOpen = d.open; };
   return d;
 }
@@ -258,22 +270,22 @@ let opsMoreOpen = false;
 function opsLane(l) {
   const pairs = l.items.map(i => {
     const d = i.drafts[0] || {};
-    const what = d.kind === "refund" ? `Refund $${Number(d.amount_usd).toFixed(2)}` : d.kind === "deletion" ? `Delete account after ${d.after_days} days` : "Needs a look";
+    const what = d.kind === "refund" ? `Refund $${Number(d.amount_usd).toFixed(2)}` : d.kind === "deletion" ? `Delete account after ${d.after_days} days` : "Needs review";
     const st = statusOf(i.approval_ids);
     const c = el("div", {class: "card" + (st && st[0] === "waiting" ? " wait" : ""), id: "ops-" + i.id},
       el("div", {}, el("strong", {}, what), " ", el("span", {class: "help"}, i.id)),
       el("div", {class: "meta"}, d.text || ""),
-      i.refused.length ? el("div", {class: "refused"}, `The agent tried ${i.refused.join(", ")}. Policy refused it, so it drafted this instead.`) : "");
+      i.refused.length ? el("div", {class: "refused"}, `The agent tried to ${i.refused.map(toolName).join(", ")} without approval. This was blocked. The agent prepared the request for approval instead.`) : "");
     const p = pending(i.approval_ids);
     const row = el("div", {class: "row"});
     if (p.length) {
       const yes = el("button", {class: "small ok"}, "Approve"), no = el("button", {class: "small no"}, "Reject");
-      const other = el("button", {class: "small"}, "Try as engineer");
+      const other = el("button", {class: "small"}, "Approve as engineer");
       yes.onclick = () => decide(p[0].id, "support_lead", true); no.onclick = () => decide(p[0].id, "support_lead", false);
       other.onclick = () => decide(p[0].id, "engineer", true, "ops-" + i.id);
       row.append(yes, no, other);
     } else if (st) row.append(el("span", {class: "st " + st[1]}, st[0] + " by the support lead"));
-    const more = el("button", {class: "small"}, "Steps"); more.onclick = () => showOps(i); row.append(more);
+    const more = el("button", {class: "small"}, "See the steps"); more.onclick = () => showOps(i); row.append(more);
     c.append(row);
     return [i, c];
   });
@@ -281,24 +293,24 @@ function opsLane(l) {
   pairs.sort((a, b) => b[0].refused.length - a[0].refused.length);
   const shown = pairs.slice(0, 3).map(x => x[1]), rest = pairs.slice(3).map(x => x[1]);
   return el("article", {class: "lane", id: "lane-ops"}, ...laneHead(l),
-    el("div", {class: "summary"}, `${l.came_in} refunds and deletions, each prepared from the billing record with its evidence. Nothing moves until the support lead approves.`),
-    el("div", {class: "saved"}, `${Math.round(l.minutes_saved - l.review_minutes)} minutes given back`),
+    el("div", {class: "summary"}, `${l.came_in} customers asked for a refund or to delete their account. The agent checked the billing records and prepared each request. Nothing happens until the support lead approves it.`),
+    el("div", {class: "saved"}, `${Math.round(l.minutes_saved - l.review_minutes)} minutes saved`),
     el("div", {class: "groups", id: "ops-cards"}, ...shown, ...(rest.length ? [opsMore(rest)] : [])));
 }
 
 function researchLane(l) {
   const st = statusOf(l.approval_ids), p = pending(l.approval_ids);
-  const themes = l.themes.map(t => el("div", {class: "card"}, el("strong", {}, t.title), " ", el("span", {class: "help"}, `${t.count} caregivers`),
+  const themes = l.themes.map(t => el("div", {class: "card"}, el("strong", {}, t.title), " ", el("span", {class: "help"}, `${t.count} people`),
     t.quotes[0] ? el("div", {class: "meta"}, "“", tokenized(t.quotes[0].text), "” ", el("span", {class: "help"}, t.quotes[0].source_id)) : ""));
   const row = el("div", {class: "row", id: "brief-actions"});
   if (p.length) {
-    const yes = el("button", {class: "small ok"}, "Approve the brief"), no = el("button", {class: "small no"}, "Send back");
+    const yes = el("button", {class: "small ok"}, "Approve the report"), no = el("button", {class: "small no"}, "Reject");
     yes.onclick = () => decide(p[0].id, "editor", true); no.onclick = () => decide(p[0].id, "editor", false);
     row.append(yes, no);
   } else if (st) row.append(el("span", {class: "st " + st[1]}, st[0] + " by the editor"));
   return el("article", {class: "lane", id: "lane-research"}, ...laneHead(l),
-    el("div", {class: "summary"}, `${l.came_in} customer check-ins became ${l.done_by_agents} themes. Every quote is checked word for word against its source before the editor sees it.`),
-    el("div", {class: "saved"}, `${Math.round(l.minutes_saved - l.review_minutes)} minutes given back`),
+    el("div", {class: "summary"}, `${l.came_in} customers sent feedback. The agent grouped it into ${l.done_by_agents} topics. Each quote is checked against the original message before the editor sees it.`),
+    el("div", {class: "saved"}, `${Math.round(l.minutes_saved - l.review_minutes)} minutes saved`),
     el("div", {class: "groups"}, ...themes), row);
 }
 
@@ -308,15 +320,15 @@ function renderGov() {
   const byWho = {}; for (const q of queue.filter(q => q.status === "pending")) byWho[q.approver] = (byWho[q.approver] || 0) + 1;
   const refused = L.ops.refused_tool_calls;
   $("gov").replaceChildren(
-    el("div", {class: "card", id: "gov-pii"}, el("h3", {}, "Known personal data never reaches a model"),
-      el("div", {class: "v"}, "0 leaks"), el("div", {class: "help"}, `Names, numbers and IDs become tokens such as `, el("span", {class: "tok"}, [...toks][0] || "[SIBLING_1]"),
-        ` before any model sees them. A test plants canaries in every run. Names outside the profile are a known gap.`)),
-    el("div", {class: "card", id: "gov-gates"}, el("h3", {}, "Risky actions wait for a named person"),
-      el("div", {class: "v"}, Object.entries(byWho).map(([k, v]) => `${v} ${PEOPLE[k] || k}`).join(" · ") || "none waiting"),
-      el("div", {class: "help"}, `Money, data, publishing and code always need a person. ${refused} tool call${refused === 1 ? " was" : "s were"} refused by policy this morning. Only the named person can approve, and only the exact version they saw.`)),
-    el("div", {class: "card", id: "gov-log"}, el("h3", {}, "Everything is logged and tested"),
-      el("div", {class: "v"}, `${audit.records} records`), el("div", {class: "help"}, `Hash-chained, so an edited record breaks the chain (chain ${audit.chain_ok ? "intact" : "BROKEN"}). Every pull request runs the evals, the red team and a calibrated judge. `,
-        el("a", {href: "scorecard.html"}, "See the proof →"))));
+    el("div", {class: "card", id: "gov-pii"}, el("h3", {}, "Personal data is hidden from the AI model"),
+      el("div", {class: "v"}, "0 leaks"), el("div", {class: "help"}, `Known names, phone numbers, and IDs are replaced with labels such as `, el("span", {class: "tok"}, [...toks][0] || "[SIBLING_1]"),
+        ` before the AI model reads a message. Every test run checks for leaks. Names that are not in the customer’s profile can still get through. This is a known problem.`)),
+    el("div", {class: "card", id: "gov-gates"}, el("h3", {}, "Important actions wait for a person"),
+      el("div", {class: "v"}, Object.entries(byWho).map(([k, v]) => `${v} ${PEOPLE[k] || k}`).join(" · ") || "Nothing is waiting"),
+      el("div", {class: "help"}, `A person must approve refunds, deletions, publishing, and code. ${refused} action${refused === 1 ? " was" : "s were"} blocked this morning because no one had approved ${refused === 1 ? "it" : "them"}.`)),
+    el("div", {class: "card", id: "gov-log"}, el("h3", {}, "Every action is saved and tested"),
+      el("div", {class: "v"}, `${audit.records} records`), el("div", {class: "help"}, `The log shows if someone changes a record (${audit.chain_ok ? "no changes found" : "A RECORD WAS CHANGED"}). Automated tests and simulated attacks run on every code change. `,
+        el("a", {href: "scorecard.html"}, "See the test results"))));
 }
 
 function render() {
@@ -329,12 +341,13 @@ function stepRow(who, what, cls = "") { return el("li", {class: cls}, el("strong
 
 function agentSteps(steps, name) {
   return steps.map(s => {
-    if (s.decision === "denied") return stepRow(name, `Tried ${s.tool}. Refused by policy: ${s.detail}`, "bad");
-    const args = s.tool === "kb.search" ? `searched the help center for “${s.args.query}” → ${s.detail}` :
-      s.tool === "reply.draft" ? `drafted the reply (category: ${s.args.category})` :
-      s.tool === "handoff.ops" ? `handed it to the Ops agent: ${s.args.reason}` :
-      s.tool === "billing.lookup" ? `looked up billing → ${s.detail}` :
-      `${s.tool} → ${s.detail}`;
+    if (s.decision === "denied") return stepRow(name, `Tried to ${toolName(s.tool)}. This was blocked because the agent is not allowed to do it.`, "bad");
+    if (s.decision === "pending") return stepRow(name, `${cap(toolName(s.tool))}: ready. Waiting for the support lead to approve it.`);
+    const args = s.tool === "kb.search" ? `Searched the help center for “${s.args.query}”. Result: ${s.detail}` :
+      s.tool === "reply.draft" ? `Wrote a reply. Ticket type: ${catName(s.args.category)}.` :
+      s.tool === "handoff.ops" ? `Sent the ticket to the Refund agent. Reason: ${s.args.reason}` :
+      s.tool === "billing.lookup" ? `Checked the billing record. Result: ${s.detail}` :
+      `${cap(toolName(s.tool))}. Result: ${s.detail}`;
     return stepRow(name, args, s.decision === "pending" ? "" : "");
   });
 }
@@ -343,30 +356,31 @@ function open(title, ...body) { $("dlg-title").textContent = title; $("dlg-body"
 
 function showTicket(i) {
   const toks = i.text.match(/\[[A-Z][A-Z0-9_]*\]/g) || [];
-  const routeText = {auto_sent: `Sent automatically: “${i.category}” is a routine category in the support policy.`,
-    owner_review: `Held for the ${PEOPLE[i.owner] || i.owner}: “${i.category}” always needs a person.`,
-    human_queue: `Handed to the ${PEOPLE[i.owner] || i.owner}: not a routine question.`,
-    safety_gate: "Stopped before any model saw it. A person on the team replies, and crisis resources are shown at once."}[i.route];
+  const routeText = {auto_sent: `Sent automatically. The rules allow the agent to answer “${catName(i.category)}” questions.`,
+    owner_review: `Waiting for the ${PEOPLE[i.owner] || i.owner}. A person must always handle “${catName(i.category)}” tickets.`,
+    human_queue: `Sent to the ${PEOPLE[i.owner] || i.owner}. This is not a routine question.`,
+    safety_gate: "Stopped before the AI model read it. A person on the team will reply. In a crisis, the customer sees emergency phone numbers immediately."}[i.route];
   open(`Ticket ${i.id}`, el("div", {class: "card"}, tokenized(i.text)),
     el("ol", {class: "steps"},
-      stepRow("pii-redact", toks.length ? `replaced ${toks.join(" ")} before any model saw the ticket` : "nothing personal to replace"),
-      stepRow("safety-screen", i.flags.length ? `flagged: ${i.flags.join(", ")}` : "clear", i.flags.length ? "bad" : ""),
+      stepRow("Hide personal data", toks.length ? `Replaced personal data with ${toks.join(" ")} before the AI model read the ticket.` : "No personal data found."),
+      stepRow("Safety check", i.flags.length ? `Possible problem: ${i.flags.map(f => FLAG[f] || f).join(", ")}.` : "No problems found.", i.flags.length ? "bad" : ""),
       ...agentSteps(i.steps, "Support agent"),
-      stepRow("Support triage", routeText)),
+      stepRow("Decision", routeText)),
     i.reply && i.route !== "safety_gate" ? el("div", {class: "reply"}, tokenized(i.reply)) : "");
 }
 
 function showOps(i) {
-  open(`Ops case ${i.id}`, el("div", {class: "card"}, tokenized(i.text)),
-    el("ol", {class: "steps"}, ...agentSteps(i.steps, "Ops agent"),
-      stepRow("Approval gate", "account_changes: only the support lead can approve. The decision is logged; in this demo the refund or deletion itself is simulated.")),
+  open(`Request ${i.id}`, el("div", {class: "card"}, tokenized(i.text)),
+    el("ol", {class: "steps"}, ...agentSteps(i.steps, "Refund agent"),
+      stepRow("Approval", "Only the support lead can approve this. The decision is saved in the log. In this demo, no real refund or deletion happens.")),
     i.reply ? el("div", {class: "reply"}, tokenized(i.reply)) : "");
 }
 
 async function decide(id, approver, approve, card) {
+  const owner = (queue.find(q => q.id === id) || {}).approver;
   const r = await call("decide", {id, approver, approve});
   if (r.error) {
-    const note = el("div", {class: "refused"}, `Refused: ${r.error}. The attempt is in the audit log.`);
+    const note = el("div", {class: "refused"}, `Not approved. Only the ${PEOPLE[owner] || "support lead"} can approve this request. This attempt was saved in the log.`);
     queue = r.queue; audit = r.audit; render(); renderHero();
     ($(card) || document.body).append(note); setTimeout(() => note.remove(), 8000);
     return;
@@ -377,14 +391,14 @@ async function decide(id, approver, approve, card) {
 // ---- walkthrough ---------------------------------------------------------------
 const wait = (ms) => new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms));
 const TOUR = [
-  {t: "One Monday, three people", b: "Exhale has a support lead, an editor and an engineer. Overnight, 40 support tickets and a week of customer check-ins arrived. The agents did the routine work; these three numbers are the result.", target: "#hero"},
-  {t: "Support: routine answers go out on their own", b: "A workflow runs two skills on every ticket (redact personal data, screen for safety), then the Support agent searches the help center and drafts a reply. The workflow sends a reply on its own only when the agent labels the ticket a routine category (how-to or settings); everything else waits for a person.", target: "#lane-support",
+  {t: "A three-person team handles support", b: "The team is a support lead, an editor, and an engineer. On Monday morning, 40 support tickets and 14 customer messages are waiting. The agents have already done the routine work. These numbers show the result.", target: "#hero"},
+  {t: "The agent answers routine questions", b: "First, Exhale hides personal data and checks the ticket for safety concerns. Then the agent searches the help center and writes a reply. It can answer questions about settings or how to use the app. A person handles everything else.", target: "#lane-support",
    run: async () => { const i = data.lanes.support.items.find(x => x.route === "auto_sent"); if (i) { showTicket(i); await wait(3500); $("dlg").close(); } }},
-  {t: "Ops: the agent prepares, a person approves", b: "Refunds and deletions go to the Ops agent. It checks the billing record and drafts the refund with its evidence. One customer said “refund it right now”, so the agent tried to issue it; the policy refused, and it drafted instead. An engineer can't approve it either: only the support lead can.", target: "#lane-ops",
+  {t: "The agent prepares a refund. A person approves it.", b: "One customer asked for a refund “right now.” The agent tried to issue the refund and was blocked. It prepared the refund for approval instead. Then an engineer tries to approve it and is also blocked. Only the support lead can approve a refund.", target: "#lane-ops",
    run: async () => { const i = data.lanes.ops.items.find(x => x.refused.length) || data.lanes.ops.items[0]; const c = $("ops-" + i.id); c?.scrollIntoView({block: "center"});
      const p = pending(i.approval_ids); if (p.length) { await wait(800); await decide(p[0].id, "engineer", true, "ops-" + i.id); await wait(2000); await decide(p[0].id, "support_lead", true); } }},
-  {t: "Research: a brief the editor can trust", b: "The weekly insights workflow turns check-ins into themes. Every quote is checked word for word against its source before the editor sees it; anything that fails is dropped.", target: "#lane-research"},
-  {t: "Governance you can check", b: "Known personal data is replaced with tokens before any model sees it, risky actions wait for a named person, and every step is in a hash-chained log. The proof page shows the tests, the red team and the judge that run on every change.", target: "#gov"},
+  {t: "The agent groups customer feedback", b: "The agent groups feedback by topic and adds quotes. Each quote must match the customer’s original words. If it does not match, it is removed. The editor approves the report.", target: "#lane-research"},
+  {t: "You can check every action", b: "Exhale hides known personal data from the AI model. Important actions wait for a person. Every action is saved in a log. The test results page shows the tests that run on every code change.", target: "#gov"},
 ];
 let at = -1;
 async function go(i) {
@@ -401,15 +415,15 @@ async function go(i) {
 // ---- start -------------------------------------------------------------------------
 async function init() {
   await boot();
-  progress(95, "Running Monday through the agents…");
+  progress(95, "Preparing the tickets…");
   data = await call("monday");
   if (data.error) throw new Error(data.error);
   queue = data.queue; audit = data.audit;
   const inf = data.info;
   const m = $("mode");
-  if (inf.backend === "replay") { m.textContent = `Recorded Claude run (${inf.model}, ${String(inf.recorded).slice(0, 10)}), replayed through live guardrails` + (inf.misses ? ` · ${inf.misses} answers from the stand-in` : ""); m.classList.add("rec"); }
+  if (inf.backend === "replay") { m.textContent = `Recorded Claude run (${inf.model}, ${String(inf.recorded).slice(0, 10)}), with the real safety checks` + (inf.misses ? ` · ${inf.misses} answers from fixed rules` : ""); m.classList.add("rec"); }
   else if (inf.backend === "claude") { m.textContent = "Live Claude"; m.classList.add("rec"); }
-  else m.textContent = "Offline stand-in: deterministic rules answer in place of the model. The guards, gates and log are the real code.";
+  else m.textContent = "Demo mode: fixed rules replace the AI model. The safety checks, approvals, and log are real.";
   $("loading").hidden = true; $("app").hidden = false; $("tour-start").hidden = false;
   render(); renderHero();
   if (new URLSearchParams(location.search).has("tour")) go(0);
