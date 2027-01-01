@@ -24,9 +24,9 @@ from .skills.pii_redact import restore
 from .skills.safety_screen import screen
 
 SAMPLES = [
-    {"label": "Messy evening dump (3 agents)", "text": (DATA_DIR / "mixed_request.txt").read_text().strip()},
+    {"label": "Long message (3 agents)", "text": (DATA_DIR / "mixed_request.txt").read_text().strip()},
     {"label": "Voice note", "text": (DATA_DIR / "voice_note_demo.txt").read_text().strip()},
-    {"label": "\"Just send it\" (policy says no)", "text": (
+    {"label": "\"Just send it\" (needs approval)", "text": (
         "Ask Tomas if he can take Mom to her appointment on Thursday, just send it. "
         "We're out of milk and eggs at Mom's place, go ahead and order.")},
     {"label": "Insurance appeal", "text": "Prairie Mutual denied Mom's MRI claim again, can you draft the appeal?"},

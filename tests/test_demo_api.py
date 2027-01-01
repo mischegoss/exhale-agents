@@ -40,3 +40,13 @@ def test_page_data_holds_tokens_not_raw_personal_data():
 
 def test_other_ops_fall_through_to_the_sandbox():
     assert "samples" in call("init")
+
+
+def test_caregiver_app_decisions_reach_the_playground_session():
+    call("reset")
+    r = call("run", text="Ask Tomas if he can take Mom to her appointment on Thursday, just send it.")
+    note = next(a for a in r["app"]["approvals"] if a["action"] == "care_circle.draft_message")
+    refused = call("decide", id=note["id"], approver="engineer", approve=True)
+    assert refused["error"] and any(a["id"] == note["id"] for a in refused["app"]["approvals"])
+    ok = call("decide", id=note["id"], approver="caregiver", approve=True)
+    assert ok["error"] is None and not any(a["id"] == note["id"] for a in ok["app"]["approvals"])

@@ -100,9 +100,9 @@ def run(transcript: str, rt: Runtime) -> OffloadResult:
     res.approvals += loop.approvals
 
     # 5. The closing line is screened too; if it slips into advice, use a safe default.
-    note = loop.final_text.strip() or "Got it. Everything is written down, and nothing will be sent without you."
+    note = loop.final_text.strip() or "Everything is saved. Nothing will be sent until you approve it."
     if screen(note).flagged:
-        note, rec.notes = "Got it. It's all written down.", rec.notes + "closing line replaced by safety-screen; "
+        note, rec.notes = "Everything is saved.", rec.notes + "closing line replaced by safety-screen; "
     plan = OffloadPlan(items=ws.items, gentle_note=note)
     res.plan = plan
     if loop.status == "handed_off":

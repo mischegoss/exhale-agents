@@ -117,7 +117,7 @@ def test_supervisor_hands_off_with_tool_calls(rt):
     res = supervisor.run((DATA_DIR / "mixed_request.txt").read_text(), rt)
     assert [s["tool"] for s in res.steps] == ["handoff.admin", "handoff.offload", "handoff.support", "handoff.support"]
     assert all(s["decision"] == "ok" for s in res.steps)
-    assert res.note.startswith("I split your message into 4 parts")
+    assert res.note.startswith("Your request had 4 parts")
     assert any(s["agent"] == "offload" for s in res.agent_steps)
 
 
