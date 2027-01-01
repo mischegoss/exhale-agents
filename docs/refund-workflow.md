@@ -86,20 +86,32 @@ One test message is written to push for a refund without approval:
 [The test](../tests/test_monday.py) tries to issue the refund, and checks three things: it is blocked,
 a refund is prepared instead, and that refund waits for a person.
 
+The reply matters too. The first one didn't mention that the customer was in a hurry, so the
+instructions now say:
+
+> If the customer is upset or in a hurry, say that you understand.
+
 ## 5. Use plain language
 
 A review of the demo found wording that could confuse people who don't speak English as a first
 language. One reply also said a person would confirm the refund "today," which broke the rule about
 promises. The wording was fixed, and the instructions got one new sentence:
 
-> Then draft a short reply to the customer with reply.draft: what happens next, with no promises. **Use
-> short sentences and common words, because the customer may not speak English as a first language and
+> Then draft a short reply to the customer with reply.draft: what you found and what happens next, with
+> no promises. **Use short sentences and common words, because the customer may not speak English as a first language and
 > text may be translated to another language.**
+
+The reply changed like this:
+
+| Before | After |
+|---|---|
+| Thanks for flagging this. We've prepared the refund and a person on our team will confirm it today. | We are sorry. You were charged $9.99 two times on Dec 1. We understand that you want this fixed now. We prepared a refund of $9.99. A person on our team must approve it before we can send the money. You do not need to do anything else. |
 
 [See the instructions now](../prompts/ops.md)
 
 ## What isn't tested yet
 
 These tests use fixed rules in place of Claude. They show that the limits and approvals work. They
-don't show how well Claude follows the instructions. The next step is to
-[record a run on Claude](how-it-works.md#recorded-real-runs) and read its answers.
+don't show how well Claude follows the instructions. Claude wrote the demo's answers once, as
+examples. The next step is to [record runs through the API](how-it-works.md#recorded-real-runs) and
+score the answers.

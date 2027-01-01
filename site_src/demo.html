@@ -46,6 +46,7 @@ button, summary { font: inherit; color: inherit; cursor: pointer; }
 .p .dot { border-color: var(--teal); color: var(--teal); }
 .p .who { color: var(--teal); }
 .out { background: var(--claude-bg); border-radius: 16px; padding: 14px 18px; margin-top: 10px; }
+.reply { white-space: pre-line; }
 .out b { font-size: 21px; display: block; }
 .out ul { margin: 0; padding: 0; list-style: none; }
 .out li { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; }
@@ -80,8 +81,8 @@ const checked = (n) => (n ? `Exhale hid ${n} ${n === 1 ? "piece" : "pieces"} of 
 const WORKFLOWS = [
   {id: "question", title: "Answer a question", chain: ["Check", "*Claude answers", "Sent"], from: "Customer message",
     check: ["Ready for Claude", checked(D.question.hidden)],
-    claude: ["Found the answer and wrote a reply", `<p>${esc(D.question.reply)}</p>`], cant: "send a reply",
-    end: {who: "Exhale", title: "Reply sent", text: "Routine answers don’t need approval."}},
+    claude: ["Found the answer and wrote a reply", `<p class="reply">${esc(D.question.reply)}</p>`], cant: "send a reply",
+    end: {who: "Exhale", title: "Reply sent", text: `Routine answers don’t need approval. Exhale adds this line to the reply: “${esc(D.question.notice)}”`}},
   {id: "refund", title: "Prepare a refund", chain: ["Check", "*Claude prepares", "Support lead approves"], from: "Customer message",
     check: ["Ready for Claude", checked(D.refund.hidden)],
     claude: ["Checked the bill and prepared a refund", `<b>Refund $${esc(D.refund.amount)}</b><p>${esc(D.refund.reason)}</p>`],
@@ -110,7 +111,7 @@ function how(w) {
     <dt>One of Claude’s instructions</dt><dd>“${esc(c.instruction)}” <a href="${REPO + c.prompt}">Read all the instructions</a></dd>
     <dt>Claude can</dt><dd>${esc(list(c.can))}</dd>
     <dt>Claude can’t</dt><dd>${w.cant}</dd>
-    ${w.reply ? `<dt>Claude’s reply to the customer</dt><dd>“${esc(w.reply)}”</dd>` : ""}</dl>
+    ${w.reply ? `<dt>Claude’s reply to the customer</dt><dd class="reply">“${esc(w.reply)}”</dd><dt>Exhale adds this line</dt><dd>“${esc(D[w.id].notice)}”</dd>` : ""}</dl>
     ${w.made ? `<p><a href="${REPO + w.made}">See how this workflow was made</a></p>` : ""}</details>`;
 }
 
@@ -145,7 +146,9 @@ function show(w) {
 function toTop() { const h = app.querySelector("h1"); h.tabIndex = -1; h.focus({preventScroll: true}); scrollTo(0, 0); }
 function route() { const w = WORKFLOWS.find((x) => "#" + x.id === location.hash); if (w) show(w); else home(); }
 
-$("source").textContent = "Exhale is a fictional app. " + (D.source.claude
+$("source").textContent = "Exhale is a fictional app. " + (D.source.session
+  ? `Claude wrote these answers once, in Claude Code, on ${D.source.recorded}. They are examples, not a test of Claude. The checks, limits, and approvals come from the real code.`
+  : D.source.claude
   ? `Claude’s answers were recorded on ${new Date(D.source.recorded).toLocaleDateString("en-US", {dateStyle: "long"})} with ${D.source.model}.`
   : "In this demo, fixed rules take the place of Claude. The checks, limits, and approvals come from the real code.");
 addEventListener("popstate", route);

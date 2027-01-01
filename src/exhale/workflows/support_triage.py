@@ -22,6 +22,8 @@ from ..runtime import SKILL_VERSIONS, Runtime
 from ..skills.safety_screen import screen
 from ..agents import ops, support
 
+# Added to every reply an agent wrote, by the workflow and not by the agent, so it can't be left out.
+AI_NOTICE = "AI wrote this answer. To talk to a person, reply PERSON."
 CATEGORY_TO_ACTION = {"billing_refund": "refund", "account_deletion": "account_deletion", "bug": "bug_report"}
 
 
@@ -33,6 +35,7 @@ class TriageOutcome:
     category: str | None = None
     safety_flags: list[str] = field(default_factory=list)
     reply: str | None = None           # redacted; detokenized only when shown to that customer
+    notice: str | None = None          # tells the customer that AI wrote the reply
     resources: list[str] = field(default_factory=list)
     steps: list[dict] = field(default_factory=list)      # every tool call, tagged with the agent
     ops_drafts: list[dict] = field(default_factory=list)  # refund or deletion prepared for a person
@@ -75,6 +78,14 @@ def triage(ticket: dict, rt: Runtime) -> TriageOutcome:
         if gate:
             rt.queue.request(gate, "safety.review", f"Ticket {ticket['id']} flagged {scr.flags}", agent="support")
         rec.gate, rec.decision, rec.approver = gate, "blocked", "support_lead"
+        rec.tools_called.append("queue.handoff")
+        out.audit = rt.audit.append(rec)
+        return out
+
+    # A customer who asks for a person gets one. No model reads the message.
+    if body.text.strip().strip(".!\"'").upper() == "PERSON":
+        out.owner = "support_lead"
+        rec.decision, rec.approver = "handed_off", "support_lead"
         rec.tools_called.append("queue.handoff")
         out.audit = rt.audit.append(rec)
         return out
@@ -125,6 +136,8 @@ def triage(ticket: dict, rt: Runtime) -> TriageOutcome:
             rec.decision, rec.approver = "handed_off", "support_lead"
         rec.tools_called.append("queue.handoff")
         out.minutes_saved, out.review_minutes = base["exception_ticket"], review["exception_ticket"]
+    if any(s_["tool"] == "reply.draft" and s_["decision"] != "denied" for s_ in out.steps):
+        out.notice = AI_NOTICE
     rec.minutes_saved_est, rec.review_minutes_est = out.minutes_saved, out.review_minutes
     out.audit = rt.audit.append(rec)
     return out

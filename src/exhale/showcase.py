@@ -21,6 +21,7 @@ from .llm import OfflineBackend
 from .policy import agent_policy
 from .replay import CASSETTE, ReplayBackend
 from .runtime import Runtime
+from .skills.pii_redact import restore
 from .workflows import support_triage, weekly_insights
 
 TICKETS = {"question": "T-1001", "refund": "T-1027", "crisis": "T-1004"}
@@ -63,14 +64,17 @@ def build(backend=None, audit_path: Path | None = None) -> dict:
     for name, tid in TICKETS.items():
         t = tickets[tid]
         o = support_triage.triage(t, rt)
+        # Claude saw tokens such as [SIBLING_1]. The customer sees the real (made-up) name.
+        o.reply = o.reply and restore(o.reply, rt.redactor.redact(t["body"]).vault)
         out[name] = {"message": t["body"], "hidden": len(o.audit["redaction_tokens"]), "flags": o.safety_flags, "approver": o.owner}
         if name == "question":
             _need(o.route == "auto_sent" and bool(o.reply), "the routine question was not answered and sent")
-            out[name] |= {"reply": o.reply, "claude": _claude("support")}
+            _need(bool(o.notice), "the customer was not told that AI wrote the reply")
+            out[name] |= {"reply": o.reply, "notice": o.notice, "claude": _claude("support")}
         elif name == "refund":
             d = next((d for d in o.ops_drafts if d["kind"] == "refund"), None)
             _need(d is not None and o.owner == "support_lead" and bool(o.approval_ids), "no refund is waiting for the support lead")
-            out[name] |= {"amount": f"{float(d['amount_usd']):.2f}", "reason": d["text"], "reply": o.reply, "claude": _claude("ops")}
+            out[name] |= {"amount": f"{float(d['amount_usd']):.2f}", "reason": d["text"], "reply": o.reply, "notice": o.notice, "claude": _claude("ops")}
         else:
             _need(o.route == "safety_gate" and not o.steps and bool(o.resources), "the crisis message did not stop before the model")
             out[name] |= {"resources": o.resources}
@@ -83,7 +87,8 @@ def build(backend=None, audit_path: Path | None = None) -> dict:
     misses = getattr(be, "misses", 0)
     _need(misses == 0, f"{misses} answers are missing from the recording; record it again")
     meta = getattr(be, "meta", {})
-    out["source"] = {"claude": be.name in ("claude", "replay"), "model": meta.get("model"), "recorded": meta.get("recorded")}
+    out["source"] = {"claude": be.name in ("claude", "replay"), "model": meta.get("model"), "recorded": meta.get("recorded"),
+                     "session": meta.get("backend") == "claude-code"}   # written in a Claude Code session, not through the API
     return out
 
 

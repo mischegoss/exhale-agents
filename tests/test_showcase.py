@@ -17,6 +17,7 @@ def test_four_workflows_match_the_page():
     assert d["refund"]["amount"] == "9.99" and d["refund"]["approver"] == "support_lead"
     assert "crisis" in d["crisis"]["flags"] and any("988" in r for r in d["crisis"]["resources"])
     assert d["feedback"]["approver"] == "editor" and len(d["feedback"]["topics"]) >= 3
+    assert d["question"]["notice"] == d["refund"]["notice"] == support_triage.AI_NOTICE
     assert d["source"]["claude"] is False   # the page must say that no model answered
 
 
@@ -55,3 +56,15 @@ def test_page_embeds_the_data_safely():
     html = showcase.page()
     assert "__DEMO_DATA__" not in html and '"amount": "9.99"' in html
     json.loads(html.split('id="data">', 1)[1].split("</script>", 1)[0])
+
+
+def test_the_saved_answers_match_the_current_prompts_and_say_where_they_came_from():
+    d = showcase.build()
+    assert d["source"]["claude"] and d["source"]["session"]   # Claude Code session, not the API
+    assert "[SIBLING_1]" not in d["question"]["reply"]
+
+
+def test_a_customer_who_replies_person_gets_a_person(tmp_path):
+    rt = Runtime(backend=OfflineBackend(), audit_path=tmp_path / "a.jsonl")
+    o = support_triage.triage({"id": "T-1", "subject": "Re: Care circle", "body": "person."}, rt)
+    assert o.route == "human_queue" and o.owner == "support_lead" and not o.steps and o.notice is None

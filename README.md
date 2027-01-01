@@ -14,7 +14,7 @@ Every workflow has the same three steps.
 
 | Workflow | 1. Check | 2. Claude | 3. Who finishes |
 |---|---|---|---|
-| Answer a question | Hide personal data, check for safety concerns | Finds the answer and writes a reply | Sent automatically |
+| Answer a question | Hide personal data, check for safety concerns | Finds the answer and writes a reply | Sent automatically, with a line that says AI wrote it |
 | Prepare a refund | Same | Checks the bill and prepares a refund | Support lead approves |
 | Get help from a person | Finds a possible crisis and stops | Does not read the message | Support lead replies |
 | Find topics in feedback | Same as the first two | Groups messages by topic, with quotes | Editor approves |
@@ -25,6 +25,7 @@ Every workflow has the same three steps.
 
 - **Instructions.** Each job has its own short set of [instructions](prompts/).
 - **Skills.** Two [skills](skills/) run before Claude reads anything. One [hides personal data](skills/pii-redact/SKILL.md). The other [checks for safety concerns](skills/safety-screen/SKILL.md).
+- **Honesty.** The code adds one line to every answer Claude writes: "AI wrote this answer. To talk to a person, reply PERSON." Claude can't leave it out.
 - **Limits.** A [policy file](policies/agents/) lists the tools Claude can use for each job. The code blocks everything else. For example, Claude can prepare a refund but can't issue one.
 - **Approvals.** Each important action names the person who approves it. An engineer can't approve a refund.
 - **Log.** Every action and decision is saved in an [audit log](https://mischegoss.github.io/exhale-agents/audit.html).
@@ -32,7 +33,8 @@ Every workflow has the same three steps.
 
 ## What to know about the results
 
-- **No run on Claude is recorded yet.** In the demo and the tests, fixed rules take Claude's place. They show that the checks, limits, and approvals work, not how well Claude writes. You can [record a run](docs/how-it-works.md#recorded-real-runs).
+- **The demo's answers are examples, not a test of Claude.** Claude wrote them once, in a Claude Code session, by following the same instructions and tools. They didn't come through the API. You can [record a run through the API](docs/how-it-works.md#recorded-real-runs).
+- **The automated tests use fixed rules in Claude's place.** They show that the checks, limits, and approvals work, not how well Claude writes.
 - **Two of the 25 simulated attacks get through.** They are names that aren't in the customer's profile, and phone numbers with the digits spaced out. Every report lists both.
 - **The log has a limit.** It shows if someone edits a record. It can't yet detect that the newest records were removed or that the whole file was rewritten.
 

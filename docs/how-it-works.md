@@ -362,16 +362,18 @@ are in the eval report.
 
 ## Recorded real runs
 
-The demo can replay a **recorded Claude run** of its four examples, so visitors would see real
-model behaviour with no key and nothing that can fail mid-pitch ([`replay.py`](../src/exhale/replay.py)).
-No run is recorded yet, so the live demo shows the offline stand-in and says so on the page.
+The demo replays **answers that Claude wrote once** for its four examples, so visitors need no key and
+nothing can fail mid-pitch ([`replay.py`](../src/exhale/replay.py)). Claude wrote the current answers
+in a Claude Code session on December 31, 2026. It read the same instructions, conversation, and tools
+that the API would send, one turn at a time. They are examples, not a test: the session also helped
+build the app, so it knew what each workflow is for. The demo page says where the answers came from.
 Only the model's answers are recorded. Every governance decision (PII checks, the policy guard on
 each tool call, gates, the audit log) runs live on replay: edit a recorded answer to call
 `refund.issue` and the guard refuses it, which a test does. The cassette holds tokens only and is
 checked for PII before it is written. If a prompt changes, its recorded
 answer is missing and the site build stops, so the page never mixes real and stand-in answers.
 
-To record (or re-record after changing a prompt): add an `ANTHROPIC_API_KEY` repository secret and
+To record a run through the API (or re-record after changing a prompt): add an `ANTHROPIC_API_KEY` repository secret and
 run **Actions > Record demo runs**. It records, replays to check that every answer is found, and
 opens a pull request with the cassette. Locally: `python scripts/record_demo.py`.
 
