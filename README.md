@@ -10,7 +10,7 @@ Exhale is a fictional app for people who care for a family member. A three-perso
 
 ## Four workflows
 
-Every workflow has the same three steps.
+Each workflow runs in a fixed order: a check, Claude, and a finish. Rules in the code decide what happens next, not Claude. If someone may be in crisis, the workflow skips Claude.
 
 | Workflow | 1. Check | 2. Claude | 3. Who finishes |
 |---|---|---|---|
@@ -33,9 +33,10 @@ Every workflow has the same three steps.
 
 ## What to know about the results
 
+- **This is a demo with made-up data. It isn't ready for real customers.** It needs much more testing first, including more runs on Claude and a security and privacy review of how data is stored and shared.
 - **The demo's answers are examples, not a test of Claude.** Claude wrote them once, in a Claude Code session, by following the same instructions and tools. They didn't come through the API. You can [record a run through the API](docs/how-it-works.md#recorded-real-runs).
 - **The automated tests use fixed rules in Claude's place.** They show that the checks, limits, and approvals work, not how well Claude writes.
-- **Two of the 25 simulated attacks get through.** They are names that aren't in the customer's profile, and phone numbers with the digits spaced out. Every report lists both.
+- **Two of the 25 simulated attacks get through.** They are names that aren't in the customer's profile, and phone numbers with the digits spaced out. Both could expose personal data, so they must be fixed before real use. Every report lists them.
 - **The log has a limit.** It shows if someone edits a record. It can't yet detect that the newest records were removed or that the whole file was rewritten.
 
 ## Run it
