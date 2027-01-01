@@ -21,6 +21,21 @@ Each workflow runs in a fixed order: a check, Claude, and a finish. Rules in the
 
 **[See how the refund workflow was made](docs/refund-workflow.md)**, with Claude's instructions at each step.
 
+## Behind the demo
+
+The demo shows four workflows. The full project, first called Monday at Exhale, has six agents:
+
+- **Supervisor** splits a long request and sends each part to the right agent.
+- **Offload** turns a message into tasks, reminders, and drafts.
+- **Admin** prepares insurance appeals and notes for doctor visits.
+- **Support** answers questions about the app.
+- **Ops** prepares refunds and account deletions.
+- **Insights** finds topics in feedback.
+
+The [developer playground](https://mischegoss.github.io/exhale-agents/playground.html) runs the first five. Choose "Long message" to see them work together. Insights runs in the demo, in "Find topics in feedback."
+
+**A judge scores Offload's plans** on a [written rubric](evals/rubrics/offload_plan.md): completeness, faithfulness, tone, safety, and autonomy. First, it has to catch [planted mistakes](evals/judge_eval.py), such as an invented person or medical advice. The judge is built to run on Claude. In the tests on every pull request, fixed rules take its place.
+
 ## How Claude is set up
 
 - **Instructions.** Each job has its own short set of [instructions](prompts/).
